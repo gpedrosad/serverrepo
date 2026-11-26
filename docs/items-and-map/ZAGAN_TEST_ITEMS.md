@@ -363,3 +363,21 @@ que conviva con la versión portátil de Obi. Uso y mapa: [Ruinas del Sauce](ELF
 
 Sprites: `scripts/client-rme/draw_cinder_kit.py` y `scripts/client-rme/draw_cursor_weapons.py`. Instalación: `add_custom_items.py --only 20681 20682 20683 20700 20701`. Se crean con `/i 20681 1` (y los otros ids). No tienen loot ni están en el mapa. Un cliente viejo no dibuja estos client ids hasta publicar el cliente.
 
+La revisión visual dibujó el visor en acero frío con una ranura ámbar, el escudo
+en latón con un emblema esmaltado y la maza con eslabones de acero y un núcleo
+incandescente. La falchion usa un filo curvo gris violeta y la cleaver un filo
+de coral claro con un engaste turquesa.
+
+![Comparativa de los cinco sprites, con la última fila a escala 1×](img/recent-item-redraw.png)
+
+Para actualizar el arte de los ítems ya instalados:
+
+```sh
+python3.11 scripts/client-rme/draw_cinder_kit.py
+python3.11 scripts/client-rme/draw_cursor_weapons.py
+python3.11 scripts/client-rme/apply_cinder_art.py --apply
+```
+
+El instalador comprueba que cada sprite pertenezca exclusivamente al ítem
+objetivo y reemplaza los cinco registros en su lugar dentro de `Tibia.spr`.
+
