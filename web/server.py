@@ -35,6 +35,8 @@ from premium_orders import create_premium_order, parse_addon_selections, parse_m
 from register_guard import RegisterGuard
 from client_updater import UPDATER_FILES_DIR, build_updater_response
 from zagan_items import image_path, load_catalog
+import play_client
+import ws_bridge
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYERS_DIR = Path(os.environ.get("PLAYERS_DIR", ROOT / "server/YurOTS/ots/data/players"))
@@ -352,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
             self._static(path, head_only=True)
         elif path.startswith("/_astro/"):
             self._astro_asset(path, head_only=True)
+        elif path.startswith("/play/"):
+            self._play(path[len("/play/"):], head_only=True)
         elif site_page_file(path):
             self._site_page(path, head_only=True)
         else:
@@ -404,6 +408,12 @@ class Handler(BaseHTTPRequestHandler):
             self._site_page(path)
         elif path.startswith("/_astro/"):
             self._astro_asset(path)
+        elif path == "/ws/game":
+            ws_bridge.handle(self, client_ip(self))
+        elif path in ("/play", "/jugar", "/jogar"):
+            self._redirect("/play/")
+        elif path.startswith("/play/"):
+            self._play(path[len("/play/"):])
         elif path.startswith("/stats/"):
             self._stats(path)
         elif path == "/robots.txt":
@@ -812,6 +822,42 @@ class Handler(BaseHTTPRequestHandler):
         if payload.get("error"):
             log.warning("updater manifest incompleto: %s", payload["error"])
         self._json(200, payload)
+
+    def _redirect(self, target: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _play(self, rel: str, *, head_only: bool = False) -> None:
+        """Cliente web (web/play/, docs/CLIENTE_WEB.md)."""
+        immutable = "public, max-age=31536000, immutable"
+        try:
+            if rel in ("", "index.html"):
+                body = play_client.index_html()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if not head_only:
+                    self.wfile.write(body)
+            elif rel == "assets.json":
+                self._json(200, play_client.assets())
+            elif rel == "things/Tibia.dat":
+                self._file(play_client.THINGS_DIR / "Tibia.dat", "application/octet-stream", head_only=head_only, cache=immutable)
+            elif rel == "things/Tibia.spr":
+                self._file(play_client.THINGS_DIR / "Tibia.spr", "application/octet-stream", head_only=head_only, cache=immutable)
+            elif rel == "things/Tibia.spr.gz":
+                self._file(play_client.spr_gz(), "application/octet-stream", head_only=head_only, cache=immutable)
+            else:
+                path = play_client.static_file(rel)
+                if not path:
+                    self.send_error(404)
+                    return
+                self._file(path, play_client.TYPES[path.suffix.lower()], head_only=head_only, cache="no-cache")
+        except FileNotFoundError:
+            self.send_error(404)
 
     def _updater_file(self, rel: str, *, head_only: bool = False) -> None:
         if not rel or ".." in rel.split("/"):

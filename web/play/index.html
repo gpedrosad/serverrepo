@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0c">
+<title>Retro76 — Jugar</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="play.css?v=__V__">
+</head>
+<body>
+
+<!-- Carga de sprites -->
+<section id="screen-loading" class="screen center">
+  <div class="card">
+    <div class="brand">Retro76</div>
+    <p class="muted" data-t="loading">Cargando el juego…</p>
+    <div class="progress"><div id="load-bar"></div></div>
+    <p id="load-text" class="muted small"></p>
+  </div>
+</section>
+
+<!-- Entrar -->
+<section id="screen-login" class="screen center hidden">
+  <form id="login-form" class="card" autocomplete="on">
+    <div class="brand">Retro76</div>
+    <p class="muted small" data-t="tagline">Tibia 7.6 en el navegador. Sin descargar nada.</p>
+    <label><span data-t="account">Número de cuenta</span>
+      <input id="login-account" name="username" autocomplete="username" inputmode="numeric" pattern="[0-9]*" required></label>
+    <label><span data-t="password">Contraseña</span>
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primary" data-t="enter">Entrar</button>
+    <p id="login-msg" class="msg"></p>
+    <p class="small links"><a href="/cuenta" target="_blank" data-t="create">Crear cuenta</a> · <a href="/cliente" target="_blank" data-t="download">Cliente para PC</a> · <a href="/" data-t="site">Sitio</a></p>
+  </form>
+</section>
+
+<!-- Personajes -->
+<section id="screen-chars" class="screen center hidden">
+  <div class="card">
+    <div class="brand">Retro76</div>
+    <p class="muted small" data-t="pick">Elegí tu personaje</p>
+    <ul id="char-list" class="char-list"></ul>
+    <p id="char-motd" class="muted small motd"></p>
+    <div class="row">
+      <button id="char-back" type="button" data-t="back">Volver</button>
+      <button id="char-enter" type="button" class="primary" data-t="play">Jugar</button>
+    </div>
+    <p id="char-msg" class="msg"></p>
+  </div>
+</section>
+
+<!-- Juego -->
+<section id="screen-game" class="hidden">
+  <div class="game">
+    <div class="view">
+      <canvas id="map"></canvas>
+      <div id="dpad" class="dpad">
+        <button data-dir="7">↖</button><button data-dir="0">↑</button><button data-dir="4">↗</button>
+        <button data-dir="3">←</button><button data-dir="stop">■</button><button data-dir="1">→</button>
+        <button data-dir="6">↙</button><button data-dir="2">↓</button><button data-dir="5">↘</button>
+      </div>
+      <div id="usewith-hint" class="usewith hidden" data-t="usewith">Elegí dónde usarlo (Esc cancela)</div>
+    </div>
+
+    <aside class="side">
+      <div class="bars">
+        <div class="bar hp"><div id="hp-fill"></div><span id="hp-text"></span></div>
+        <div class="bar mp"><div id="mp-fill"></div><span id="mp-text"></span></div>
+      </div>
+      <div class="stats small">
+        <span><b data-t="lvl">Nivel</b> <span id="st-level"></span></span>
+        <span><b>ML</b> <span id="st-ml"></span></span>
+        <span><b data-t="cap">Cap</b> <span id="st-cap"></span></span>
+        <span><b data-t="soul">Alma</b> <span id="st-soul"></span></span>
+      </div>
+      <div class="bar xp" title="Experiencia"><div id="xp-fill"></div><span id="xp-text"></span></div>
+      <div id="icons" class="icons"></div>
+
+      <div class="tabs" id="side-tabs">
+        <button data-tab="inv" class="on" data-t="tabInv">Equipo</button>
+        <button data-tab="battle" data-t="tabBattle">Batalla</button>
+        <button data-tab="more" data-t="tabMore">Más</button>
+      </div>
+
+      <div class="tab-body" data-body="inv">
+        <div class="equip" id="equip"></div>
+        <div class="modes">
+          <button data-fight="1" title="Ofensivo" data-tt="offensive">⚔</button>
+          <button data-fight="2" title="Balanceado" data-tt="balanced" class="on">⚖</button>
+          <button data-fight="3" title="Defensivo" data-tt="defensive">🛡</button>
+          <button id="chase" title="Perseguir al blanco" data-tt="chase">🏃</button>
+        </div>
+        <div id="containers" class="containers"></div>
+      </div>
+
+      <div class="tab-body hidden" data-body="battle">
+        <ul id="battle" class="battle"></ul>
+      </div>
+
+      <div class="tab-body hidden" data-body="more">
+        <div class="skills" id="skills"></div>
+        <div class="grid-btns">
+          <button id="btn-hotkeys" data-t="hotkeys">Teclas rápidas</button>
+          <button id="btn-outfit" data-t="outfit">Ropa</button>
+          <button id="btn-channels" data-t="channels">Canales</button>
+          <button id="btn-light" data-t="light">Oscuridad</button>
+          <button id="btn-help" data-t="help">Controles</button>
+          <button id="btn-logout" class="danger" data-t="logout">Salir</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="chat">
+      <div class="chat-tabs" id="chat-tabs"></div>
+      <div class="chat-log" id="chat-log"></div>
+      <form id="chat-form" class="chat-input" autocomplete="off">
+        <select id="chat-mode" title="Cómo hablar">
+          <option value="1" data-t="say">Decir</option>
+          <option value="2" data-t="whisper">Susurrar</option>
+          <option value="3" data-t="yell">Gritar</option>
+        </select>
+        <input id="chat-input" maxlength="255" enterkeyhint="send" placeholder="Escribí y apretá Enter">
+        <button type="submit" data-t="send">Enviar</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<div id="menu" class="menu hidden"></div>
+<div id="modal" class="modal hidden"><div class="modal-card" id="modal-card"></div></div>
+<div id="drag-ghost" class="drag-ghost hidden"><canvas width="32" height="32"></canvas></div>
+
+<script type="module" src="js/main.js?v=__V__"></script>
+</body>
+</html>
