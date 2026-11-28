@@ -28,19 +28,60 @@
 
 <!-- Entrar -->
 <section id="screen-login" class="screen center hidden">
-  <form id="login-form" class="card" autocomplete="on">
+  <div class="card">
     <div class="brand">Retro76</div>
     <p class="muted small" data-t="tagline">Tibia 7.6 en el navegador. Sin descargar nada.</p>
-    <label><span data-t="account">Número de cuenta</span>
-      <input id="login-account" name="username" autocomplete="username" inputmode="numeric" pattern="[0-9]*" required></label>
-    <label><span data-t="password">Contraseña</span>
-      <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
-    <button type="submit" class="primary" data-t="enter">Entrar</button>
+    <button id="guest-btn" type="button" class="primary big-btn" data-t="guestPlay">Jugar sin cuenta</button>
+    <p class="small muted center-text" data-t="guestHint">Elegís nombre y vocación, y entrás. Sin email ni contraseña.</p>
+    <div class="sep"><span data-t="haveAccount">¿Ya tienes cuenta?</span></div>
+    <form id="login-form" autocomplete="on" class="stack-form">
+      <label><span data-t="account">Número de cuenta</span>
+        <input id="login-account" name="username" autocomplete="username" inputmode="numeric" pattern="[0-9]*" required></label>
+      <label><span data-t="password">Contraseña</span>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+      <label class="check"><input id="login-remember" type="checkbox" checked> <span data-t="remember">Recordarme en este dispositivo</span></label>
+      <button type="submit" data-t="enter">Entrar</button>
+    </form>
     <p id="login-msg" class="msg"></p>
     <button id="install-btn" type="button" class="hidden" data-t="install">Instalar como app</button>
     <p id="install-ios" class="small muted hidden" data-t="installIos">En iPhone: tocá Compartir y después "Agregar a inicio" para tenerlo como app.</p>
-    <p class="small links"><a href="/cuenta" target="_blank" data-t="create">Crear cuenta</a> · <a href="/cliente" target="_blank" data-t="download">Cliente para PC</a> · <a href="/" data-t="site">Sitio</a></p>
+    <p class="small links"><a href="/cliente" target="_blank" data-t="download">Cliente para PC</a> · <a href="/" data-t="site">Sitio</a></p>
+  </div>
+</section>
+
+<!-- Jugar sin cuenta -->
+<section id="screen-guest" class="screen center hidden">
+  <form id="guest-form" class="card" autocomplete="off">
+    <div class="brand">Retro76</div>
+    <p class="muted" data-t="guestTitle">Elige el nombre de tu personaje</p>
+    <p class="small muted" data-t="guestHint">Elegís nombre y vocación, y entrás. Sin email ni contraseña.</p>
+    <label><span data-t="charName">Nombre</span>
+      <span class="name-row"><input id="guest-name" maxlength="20" required pattern="[a-zA-Z ]{3,20}" autocapitalize="words" spellcheck="false">
+      <button id="guest-dice" type="button" title="Otro nombre" data-tt="otherName">🎲</button></span></label>
+    <div class="voc-pick" id="guest-voc"></div>
+    <div class="row left" id="guest-sex">
+      <button type="button" data-sex="1" class="on" data-t="male">Hombre</button>
+      <button type="button" data-sex="0" data-t="female">Mujer</button>
+    </div>
+    <input id="guest-company" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button type="submit" class="primary big-btn" data-t="start">Empezar</button>
+    <p id="guest-msg" class="msg"></p>
+    <button id="guest-back" type="button" class="link-btn" data-t="haveAccountLogin">¿Ya tienes cuenta? Entra</button>
   </form>
+</section>
+
+<!-- Cuenta nueva: datos para anotar -->
+<section id="screen-newacc" class="screen center hidden">
+  <div class="card">
+    <div class="brand">Retro76</div>
+    <p data-t="newAccTitle">¡Listo! Este dispositivo te recuerda: la próxima vez entrás directo.</p>
+    <div class="acc-box">
+      <div><span class="muted small" data-t="account">Número de cuenta</span><b id="newacc-number" class="mono"></b></div>
+      <div><span class="muted small" data-t="password">Contraseña</span><b id="newacc-pass" class="mono"></b></div>
+    </div>
+    <p class="small muted" data-t="newAccNote">Anótalos para entrar desde otro celular o desde el cliente de PC. Los ves de nuevo en Más → Mi cuenta.</p>
+    <button id="newacc-go" type="button" class="primary big-btn" data-t="enterWorld">Entrar al juego</button>
+  </div>
 </section>
 
 <!-- Personajes -->
@@ -51,7 +92,7 @@
     <ul id="char-list" class="char-list"></ul>
     <p id="char-motd" class="muted small motd"></p>
     <div class="row">
-      <button id="char-back" type="button" data-t="back">Volver</button>
+      <button id="char-back" type="button" data-t="switchAccount">Cambiar de cuenta</button>
       <button id="char-enter" type="button" class="primary" data-t="play">Jugar</button>
     </div>
     <p id="char-msg" class="msg"></p>
@@ -64,6 +105,7 @@
     <div class="view">
       <canvas id="map"></canvas>
       <div id="usewith-hint" class="usewith hidden" data-t="usewith">Elegí dónde usarlo (Esc cancela)</div>
+      <div id="reconnect" class="reconnect hidden"><span id="reconnect-text"></span></div>
     </div>
 
     <aside class="side">
@@ -110,6 +152,8 @@
           <button id="btn-light" data-t="light">Oscuridad</button>
           <button id="btn-help" data-t="help">Controles</button>
           <button id="btn-fullscreen" data-t="fullscreen">Pantalla completa</button>
+          <button id="btn-account" data-t="myAccount">Mi cuenta</button>
+          <button id="btn-wake" data-t="wakeOn">Pantalla prendida: sí</button>
           <button id="btn-logout" class="danger" data-t="logout">Salir</button>
         </div>
       </div>

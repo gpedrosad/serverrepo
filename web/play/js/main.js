@@ -5,10 +5,10 @@ import { Things } from "./things.js";
 import { Game } from "./game.js";
 import { UI } from "./ui.js";
 import { requestCharList, openGame } from "./net.js";
-import { t, applyStatic } from "./i18n.js";
+import { t, L, applyStatic } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
-const screens = ["screen-loading", "screen-login", "screen-chars", "screen-game"];
+const screens = ["screen-loading", "screen-login", "screen-guest", "screen-newacc", "screen-chars", "screen-game"];
 function show(id) { for (const s of screens) $(s).classList.toggle("hidden", s !== id); }
 
 async function fetchWithProgress(url, onProgress) {
@@ -88,11 +88,44 @@ function setupInstall() {
   if (ios) $("install-ios").classList.remove("hidden");
 }
 
+// Sesión recordada en este dispositivo (docs/CLIENTE_WEB.md#sesión-recordada): {account, password, name}.
+// La contraseña queda en el navegador: por eso es opcional ("Recordarme") y hay "Olvidar en este dispositivo".
+const SESSION_KEY = "retro76.session";
+function loadSession() {
+  try { const s = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); return s && s.account && s.password ? s : null; }
+  catch (_) { return null; }
+}
+function saveSession(s) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ account: s.account, password: s.password, name: s.name || null })); } catch (_) {}
+}
+function forgetSession() { try { localStorage.removeItem(SESSION_KEY); } catch (_) {} }
+
+const RECONNECT_DELAYS = [1, 2, 3, 5, 8, 10, 15];      // segundos; el último se repite
+const RECONNECT_MAX_MS = 4 * 60 * 1000;                // ~4 min: alcanza para un reinicio del servidor
+
+// Nombres sugeridos para "jugar sin cuenta" (3-20 letras, como pide web/data.py)
+const NAME_A = ["Ar", "Bel", "Cor", "Dra", "El", "Fen", "Gal", "Har", "Is", "Jor", "Kae", "Lor", "Mor", "Nar", "Or",
+  "Per", "Ras", "Syl", "Tor", "Ul", "Val", "Wyn", "Zar", "Ka", "Mi", "Thal", "Bran", "Ery", "Gwen", "Os"];
+const NAME_B = ["a", "e", "i", "o", "ae", "ia", "", "", "an", "en"];
+const NAME_C = ["ric", "dor", "wen", "las", "mir", "thas", "nor", "ra", "dan", "rion", "vyn", "gar", "lis", "mund",
+  "tan", "wyn", "dil", "ros", "len", "na"];
+function randomName() {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const n = pick(NAME_A) + pick(NAME_B) + pick(NAME_C);
+  return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase();
+}
+
+const VOCS = [4, 3, 1, 2];                             // knight, paladin, sorcerer, druid
+const LOOKS = { 1: { 1: 130, 2: 130, 3: 131, 4: 131 }, 0: { 1: 136, 2: 137, 3: 139, 4: 133 } };   // web/data.py
+
 class App {
   constructor() {
-    this.session = null;   // {account, password, chars, name}
+    this.session = null;   // {account, password, chars, name, remember}
     this.waitTimer = null;
+    this.reconnect = null; // {since, tries, timer}
   }
+
+  get sigs() { return { dat: this.things.datSignature, spr: this.things.sprSignature }; }
 
   async start() {
     applyStatic();
@@ -110,14 +143,56 @@ class App {
     this.game.ev = this.ui;
     window.retro76 = this;      // para depurar desde la consola
     this.bindLogin();
-    try {
-      const acc = localStorage.getItem("retro76.account");
-      if (acc) $("login-account").value = acc;
-    } catch (_) {}
-    show("screen-login");
-    (acc => (acc ? $("login-password") : $("login-account")).focus())($("login-account").value);
+    this.bindGuest();
     const loop = (now) => { this.ui.frame(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && this.reconnect) this.retryNow();
+    });
+    window.addEventListener("online", () => { if (this.reconnect) this.retryNow(); });
+    const saved = loadSession();
+    let knownAccount = null;
+    try { knownAccount = localStorage.getItem("retro76.account"); } catch (_) {}
+    if (saved) this.autoEnter(saved);
+    else if (knownAccount) this.showLogin();      // ya entró alguna vez con cuenta en este dispositivo
+    else this.showGuest();                        // primera vez: directo a elegir el nombre
+  }
+
+  showLogin(message = "") {
+    try {
+      const acc = localStorage.getItem("retro76.account");
+      if (acc && !$("login-account").value) $("login-account").value = acc;
+    } catch (_) {}
+    const msg = $("login-msg");
+    msg.style.color = "";
+    msg.textContent = message;
+    show("screen-login");
+  }
+
+  // Entrar directo con la sesión recordada: valida la cuenta (lista de personajes) y entra con el último.
+  async autoEnter(saved) {
+    $("char-list").textContent = "";
+    $("char-motd").textContent = "";
+    $("char-msg").style.color = "var(--muted)";
+    $("char-msg").textContent = t("autoEnter", { n: saved.name || saved.account });
+    show("screen-chars");
+    try {
+      const res = await requestCharList(saved.account, saved.password, this.sigs);
+      if (!res.chars.length) throw new Error(t("noChars"));
+      const name = res.chars.some((c) => c.name === saved.name) ? saved.name : res.chars[0].name;
+      this.session = { account: saved.account, password: saved.password, chars: res.chars, motd: res.motd, name, remember: true };
+      saveSession(this.session);
+      this.enterSelected();
+    } catch (err) {
+      if (err.message === "NO_CONNECT" || err.message === "NO_ANSWER") {
+        // el servidor no responde (reinicio): reintenta solo, sin olvidar la sesión
+        $("char-msg").textContent = `${t("noConnect")}\n${t("retryIn", { s: 5 })}`;
+        this.waitTimer = setTimeout(() => this.autoEnter(saved), 5000);
+        return;
+      }
+      forgetSession();                         // contraseña cambiada o cuenta borrada
+      this.showLogin(err.message);
+    }
   }
 
   bindLogin() {
@@ -125,32 +200,111 @@ class App {
       e.preventDefault();
       const account = Number($("login-account").value.trim());
       const password = $("login-password").value;
+      const remember = $("login-remember").checked;
       const msg = $("login-msg");
       if (!account || !password) return;
       msg.style.color = "var(--muted)";
       msg.textContent = t("connecting");
       try {
-        const res = await requestCharList(account, password, { dat: this.things.datSignature, spr: this.things.sprSignature });
+        const res = await requestCharList(account, password, this.sigs);
         try { localStorage.setItem("retro76.account", String(account)); } catch (_) {}
         if (!res.chars.length) { msg.style.color = ""; msg.textContent = t("noChars"); return; }
         msg.textContent = "";
-        this.session = { account, password, chars: res.chars, motd: res.motd, name: null };
+        this.session = { account, password, chars: res.chars, motd: res.motd, name: null, remember };
+        if (remember) saveSession(this.session); else forgetSession();
         this.showChars();
       } catch (err) {
         msg.style.color = "";
         msg.textContent = err.message === "NO_CONNECT" ? t("noConnect") : err.message === "NO_ANSWER" ? t("noAnswer") : err.message;
       }
     });
-    $("char-back").addEventListener("click", () => { this.session = null; show("screen-login"); });
+    $("char-back").addEventListener("click", () => {
+      clearTimeout(this.waitTimer);
+      this.session = null;
+      forgetSession();
+      $("login-password").value = "";
+      this.showLogin();
+    });
     $("char-enter").addEventListener("click", () => this.enterSelected());
+  }
+
+  // "Jugar sin cuenta": nombre + vocación + sexo -> /api/quick-account crea cuenta y personaje.
+  bindGuest() {
+    let voc = 4, sex = 1, formTs = 0;
+    const pick = $("guest-voc");
+    const drawVocs = () => {
+      pick.textContent = "";
+      for (const v of VOCS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.classList.toggle("on", v === voc);
+        const cv = document.createElement("canvas");
+        cv.width = 32; cv.height = 32;
+        const img = this.things.outfitFrame(LOOKS[sex][v], 2, 0, [78, 69, 58, 76]);
+        if (img) { const c = cv.getContext("2d"); c.drawImage(img, 32 - img.width, 32 - img.height); }
+        b.append(cv, document.createTextNode(L.vocNames[v]));
+        b.addEventListener("click", () => { voc = v; drawVocs(); });
+        pick.append(b);
+      }
+    };
+    this.showGuest = () => {
+      formTs = Date.now() / 1000;
+      $("guest-msg").textContent = "";
+      if (!$("guest-name").value) $("guest-name").value = randomName();
+      drawVocs();
+      show("screen-guest");
+    };
+    $("guest-btn").addEventListener("click", () => this.showGuest());
+    $("guest-dice").addEventListener("click", () => { $("guest-name").value = randomName(); $("guest-msg").textContent = ""; });
+    for (const b of document.querySelectorAll("#guest-sex button")) {
+      b.addEventListener("click", () => {
+        sex = Number(b.dataset.sex);
+        for (const o of document.querySelectorAll("#guest-sex button")) o.classList.toggle("on", o === b);
+        drawVocs();
+      });
+    }
+    $("guest-back").addEventListener("click", () => this.showLogin());
+    $("guest-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("guest-msg");
+      const name = $("guest-name").value.trim().replace(/\s+/g, " ");
+      msg.style.color = "var(--muted)";
+      msg.textContent = t("creating");
+      try {
+        const res = await fetch("/api/quick-account", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, voc, sex, company: $("guest-company").value, form_ts: formTs }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          msg.style.color = "";
+          msg.textContent = data.message || t("noConnect");
+          if (/uso|reservado/i.test(data.message || "")) $("guest-name").select();
+          return;
+        }
+        msg.textContent = "";
+        this.session = { account: data.account, password: data.password, chars: [{ name: data.name, world: "Retro76" }],
+          motd: "", name: data.name, remember: true };
+        saveSession(this.session);
+        try { localStorage.setItem("retro76.account", String(data.account)); } catch (_) {}
+        $("newacc-number").textContent = data.account;
+        $("newacc-pass").textContent = data.password;
+        show("screen-newacc");
+      } catch (_) {
+        msg.style.color = "";
+        msg.textContent = t("noConnect");
+      }
+    });
+    $("newacc-go").addEventListener("click", () => this.enterSelected());
   }
 
   showChars(message = "") {
     const s = this.session;
     const list = $("char-list");
     list.textContent = "";
-    let last = null;
-    try { last = localStorage.getItem(`retro76.lastChar.${s.account}`); } catch (_) {}
+    let last = s.name;
+    try { last = last || localStorage.getItem(`retro76.lastChar.${s.account}`); } catch (_) {}
     s.name = s.chars.some((c) => c.name === last) ? last : s.chars[0].name;
     for (const c of s.chars) {
       const li = document.createElement("li");
@@ -172,15 +326,18 @@ class App {
     show("screen-chars");
   }
 
-  async enterSelected() {
+  async enterSelected({ silent = false } = {}) {
     const s = this.session;
     if (!s || !s.name || this.entering) return;
     clearTimeout(this.waitTimer);
     this.entering = true;
     const msg = $("char-msg");
-    msg.style.color = "var(--muted)";
-    msg.textContent = t("enteringWorld");
+    if (!silent) {
+      msg.style.color = "var(--muted)";
+      msg.textContent = t("enteringWorld");
+    }
     try { localStorage.setItem(`retro76.lastChar.${s.account}`, s.name); } catch (_) {}
+    if (s.remember) saveSession(s);
     this.game.reset();
     this.serverMessage = null;
     try {
@@ -191,6 +348,7 @@ class App {
       this.game.conn = conn;
     } catch (e) {
       this.entering = false;
+      if (this.reconnect) { this.scheduleReconnect(); return; }
       msg.style.color = "";
       msg.textContent = t("noConnect");
     }
@@ -198,8 +356,10 @@ class App {
 
   onEnterGame() {
     this.entering = false;
+    const resumed = !!this.reconnect;
+    this.stopReconnect();
     show("screen-game");
-    this.ui.enterGame(this.session.name);
+    this.ui.enterGame(this.session.name, { keepChat: resumed });
   }
 
   onServerMessage(text) { this.serverMessage = text; }
@@ -207,6 +367,46 @@ class App {
   onWaitingList(text, secs) {
     this.serverMessage = null;
     this.waiting = { text, secs };
+  }
+
+  // ---------- reconexión automática ----------
+  startReconnect() {
+    this.reconnect = { since: Date.now(), tries: 0, timer: null };
+    $("reconnect-text").textContent = t("reconnecting");
+    $("reconnect").classList.remove("hidden");
+    this.scheduleReconnect();
+  }
+
+  scheduleReconnect() {
+    const r = this.reconnect;
+    if (!r) return;
+    if (Date.now() - r.since > RECONNECT_MAX_MS) { this.giveUpReconnect(t("connLost")); return; }
+    const delay = RECONNECT_DELAYS[Math.min(r.tries, RECONNECT_DELAYS.length - 1)] * 1000;
+    r.tries++;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(() => this.enterSelected({ silent: true }), document.hidden ? Math.max(delay, 5000) : delay);
+  }
+
+  retryNow() {
+    const r = this.reconnect;
+    if (!r || this.entering) return;
+    clearTimeout(r.timer);
+    this.enterSelected({ silent: true });
+  }
+
+  stopReconnect() {
+    if (this.reconnect) clearTimeout(this.reconnect.timer);
+    this.reconnect = null;
+    $("reconnect").classList.add("hidden");
+  }
+
+  giveUpReconnect(text) {
+    this.stopReconnect();
+    show("screen-game");
+    this.ui.modalInfo(t("disconnected"), `${t("reconnectFail")}\n${text}`, [
+      { label: t("chars"), fn: () => { this.ui.closeModal(); this.showChars(); } },
+      { label: t("reconnect"), primary: true, fn: () => { this.ui.closeModal(); this.enterSelected(); } },
+    ]);
   }
 
   onClosed() {
@@ -221,8 +421,15 @@ class App {
     if (this.waiting) {
       const { text, secs } = this.waiting;
       this.waiting = null;
+      this.stopReconnect();
       this.showChars(`${t("waiting")}: ${text}\n${t("retryIn", { s: secs })}`);
       this.waitTimer = setTimeout(() => this.enterSelected(), Math.max(3, secs) * 1000);
+      return;
+    }
+    if (this.reconnect) {
+      // un reintento que no llegó a entrar: si el server dijo por qué (ban, etc.), se corta ahí
+      if (this.serverMessage) this.giveUpReconnect(this.serverMessage);
+      else this.scheduleReconnect();
       return;
     }
     if (!wasOnline) {
@@ -230,12 +437,36 @@ class App {
       return;
     }
     if (this.loggingOut) { this.loggingOut = false; this.showChars(); return; }
-    const title = dead ? t("died") : t("disconnected");
-    const text = dead ? t("diedText") : (this.serverMessage || t("connLost"));
-    this.ui.modalInfo(title, text, [
-      { label: t("chars"), fn: () => { this.ui.closeModal(); this.showChars(); } },
-      { label: t("reconnect"), primary: true, fn: () => { this.ui.closeModal(); this.enterSelected(); } },
-    ]);
+    if (dead) {
+      this.ui.modalInfo(t("died"), t("diedText"), [
+        { label: t("chars"), fn: () => { this.ui.closeModal(); this.showChars(); } },
+        { label: t("reconnect"), primary: true, fn: () => { this.ui.closeModal(); this.enterSelected(); } },
+      ]);
+      return;
+    }
+    if (this.serverMessage) { this.giveUpReconnect(this.serverMessage); return; }
+    this.startReconnect();       // se cortó sin motivo (celular bloqueado, wifi, reinicio): vuelve a entrar solo
+  }
+
+  // ---------- Mi cuenta ----------
+  forgetHere() {
+    forgetSession();
+    if (this.session) this.session.remember = false;
+  }
+
+  async changePassword(newPass) {
+    const s = this.session;
+    const res = await fetch("/api/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account: s.account, password: s.password, new_password: newPass }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      s.password = newPass;
+      if (s.remember) saveSession(s);
+    }
+    return data;
   }
 }
 

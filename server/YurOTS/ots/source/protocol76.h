@@ -48,6 +48,7 @@ public:
 	virtual void reinitializeProtocol();
 	
 private:
+	bool playerInProtectionZone() const;   // gracia al cortarse (ReceiveLoop)
 	// the socket the player is on...
 	NetworkMessage OutputBuffer;
 	std::list<unsigned long> knownPlayers;

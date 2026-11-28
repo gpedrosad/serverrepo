@@ -1,6 +1,7 @@
 """Lee datos del server Retro76 para la web."""
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -188,6 +189,37 @@ def create_account(
             acc_path = accounts_dir / f"{acc}.xml"
         return _create_account_locked(acc_path, player_path, template_path, players_dir, accounts_dir,
                                       acc, name, password, sex, voc)
+
+
+def generate_password(length: int = 10) -> str:
+    """Contraseña al azar para las cuentas de "jugar sin cuenta" (cliente web): letras y números, sin 0/O/1/l/I."""
+    alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(length))
+
+
+def change_password(accounts_dir: Path, acc: int, old: str, new: str) -> dict:
+    """Cambia la contraseña de una cuenta si `old` es la actual. El OT lee accounts/<n>.xml en cada entrada."""
+    if not re.fullmatch(r"[a-zA-Z0-9]{3,20}", new or ""):
+        return {"ok": False, "message": "Contraseña inválida (3-20 letras y números)"}
+    if acc < ACCOUNT_MIN or acc > ACCOUNT_MAX:
+        return {"ok": False, "message": "Cuenta o contraseña incorrecta"}
+    path = accounts_dir / f"{acc}.xml"
+    with _create_lock:
+        try:
+            tree = ET.parse(path)
+        except (OSError, ET.ParseError):
+            return {"ok": False, "message": "Cuenta o contraseña incorrecta"}
+        root = tree.getroot()
+        if not hmac.compare_digest(root.get("pass", "").encode(), (old or "").encode()):
+            return {"ok": False, "message": "Cuenta o contraseña incorrecta"}
+        root.set("pass", new)
+        tmp = path.with_suffix(".xml.tmp")
+        try:
+            tree.write(tmp, encoding="utf-8", xml_declaration=True)
+            os.replace(tmp, path)
+        except OSError:
+            return {"ok": False, "message": "No se pudo guardar"}
+    return {"ok": True}
 
 
 def _free_account_number(accounts_dir: Path) -> int:

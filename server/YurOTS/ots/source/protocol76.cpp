@@ -135,7 +135,18 @@ void Protocol76::ReceiveLoop()
 		if(pendingLogout == false){
 			game->playerSetAttackedCreature(player, 0);
 
-			while(player->inFightTicks >= 1000 && player->isRemoved == false && s == 0){
+			// Gracia al cortarse (docs/CLIENTE_WEB.md): en zona protegida el personaje sigue online hasta
+			// `disconnectgrace` minutos (config.lua, 15 si no está; 0 la apaga). Si vuelve a entrar en ese rato,
+			// otserv.cpp lo reengancha a esta misma sesión (reattach). Fuera de zona protegida, como siempre:
+			// se queda solo mientras dure la pelea.
+			const long long graceMs = (long long)g_config.getGlobalNumber("disconnectgrace", 15) * 60000LL;
+			const long long graceEnd = OTSYS_TIME() + graceMs;
+			const bool graceStart = graceMs > 0 && playerInProtectionZone();
+			if(graceStart)
+				socketDebugLog("disconnect grace start player=" + player->getName());
+			while(player->isRemoved == false && s == 0 &&
+			      (player->inFightTicks >= 1000 ||
+			       (graceStart && OTSYS_TIME() < graceEnd && playerInProtectionZone()))){
 				OTSYS_SLEEP(250);
 			}
 			OTSYS_THREAD_LOCK(game->gameLock, "Protocol76::ReceiveLoop()")
@@ -146,6 +157,14 @@ void Protocol76::ReceiveLoop()
 			OTSYS_THREAD_UNLOCK(game->gameLock, "Protocol76::ReceiveLoop()")
 		}
 	}while(s != 0 && player->isRemoved == false);
+}
+
+bool Protocol76::playerInProtectionZone() const
+{
+	if(!player || !game)
+		return false;
+	const Tile* tile = game->getTile(player->pos.x, player->pos.y, player->pos.z);
+	return tile && tile->isPz();
 }
 
 void Protocol76::parsePacket(NetworkMessage &msg)

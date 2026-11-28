@@ -62,14 +62,15 @@ export class UI {
     }
     this.renderer.draw(now);
     if (now - this.lastBattle > 400) { this.lastBattle = now; this.renderBattle(); }
+    if (now - (this.lastWake || 0) > 2000) { this.lastWake = now; this.updateWake(); }
   }
 
-  enterGame(charName) {
+  enterGame(charName, opts = {}) {
     this.charName = charName;
     this.hotkeys = this.loadHotkeys();
     this.renderHotbar();
     document.body.classList.remove("chat-open");
-    this.resetChat();
+    if (!opts.keepChat) this.resetChat();          // al reconectar solo se mantiene la conversación
     this.renderer.resize();
     this.renderInventory();
     this.renderContainers();
@@ -209,6 +210,16 @@ export class UI {
     try { this.renderer.lightOn = localStorage.getItem("retro76.light") !== "0"; } catch (_) {}
     $("btn-light").textContent = this.renderer.lightOn ? t("lightOn") : t("lightOff");
     $("btn-help").addEventListener("click", () => this.helpModal());
+    $("btn-account").addEventListener("click", () => this.accountModal());
+    try { this.wakeOn = localStorage.getItem("retro76.wake") !== "0"; } catch (_) { this.wakeOn = true; }
+    $("btn-wake").textContent = this.wakeOn ? t("wakeOn") : t("wakeOff");
+    $("btn-wake").addEventListener("click", () => {
+      this.wakeOn = !this.wakeOn;
+      $("btn-wake").textContent = this.wakeOn ? t("wakeOn") : t("wakeOff");
+      try { localStorage.setItem("retro76.wake", this.wakeOn ? "1" : "0"); } catch (_) {}
+      this.updateWake();
+    });
+    document.addEventListener("visibilitychange", () => this.updateWake());
     $("btn-logout").addEventListener("click", () => {
       this.app.loggingOut = true;
       setTimeout(() => { this.app.loggingOut = false; }, 3000);
@@ -878,6 +889,55 @@ export class UI {
       b.addEventListener("contextmenu", (e) => { e.preventDefault(); this.hotkeysModal(); });
       bar.append(b);
     }
+  }
+
+  // ---------- pantalla prendida (Screen Wake Lock) ----------
+  // Mientras se juega, el celular no apaga la pantalla: si se apaga, el navegador corta la conexión.
+  updateWake() {
+    if (!("wakeLock" in navigator)) return;
+    const want = this.wakeOn && this.game.online && !document.hidden;
+    if (want && !this.wakeLock && !this.wakePending) {
+      this.wakePending = true;
+      navigator.wakeLock.request("screen").then((lock) => {
+        this.wakeLock = lock;
+        lock.addEventListener("release", () => { this.wakeLock = null; });
+      }).catch(() => {}).finally(() => { this.wakePending = false; });
+    } else if (!want && this.wakeLock) {
+      this.wakeLock.release().catch(() => {});
+      this.wakeLock = null;
+    }
+  }
+
+  // ---------- Mi cuenta ----------
+  accountModal() {
+    const s = this.app.session;
+    if (!s) return;
+    const card = this.modal(t("myAccount"));
+    const passEl = el("b", { class: "mono", text: "••••••" });
+    let shown = false;
+    const toggle = el("button", { type: "button", text: "👁", onclick: () => { shown = !shown; passEl.textContent = shown ? s.password : "••••••"; } });
+    card.append(el("div", { class: "acc-box" },
+      el("div", {}, el("span", { class: "muted small", text: t("account") }), el("b", { class: "mono", text: String(s.account) })),
+      el("div", {}, el("span", { class: "muted small", text: t("password") }), el("span", {}, passEl, " ", toggle))));
+    if (!s.remember) card.append(el("p", { class: "small muted", text: t("notSaved") }));
+    card.append(el("p", { class: "small muted", text: t("newAccNote") }));
+    const inp = el("input", { maxlength: "20", placeholder: t("newPassword"), autocomplete: "new-password" });
+    const msg = el("p", { class: "msg" });
+    card.append(inp, el("div", { class: "row" },
+      el("button", { text: t("forget"), class: "danger", onclick: () => { this.app.forgetHere(); this.closeModal(); } }),
+      el("button", { class: "primary", text: t("changePass"), onclick: async () => {
+        const v = inp.value.trim();
+        if (!/^[a-zA-Z0-9]{3,20}$/.test(v)) { msg.textContent = t("newPassword"); return; }
+        msg.style.color = "var(--muted)";
+        msg.textContent = "…";
+        try {
+          const r = await this.app.changePassword(v);
+          msg.style.color = r.ok ? "var(--good)" : "";
+          msg.textContent = r.ok ? t("passChanged") : (r.message || t("noConnect"));
+          if (r.ok) { inp.value = ""; if (shown) passEl.textContent = s.password; }
+        } catch (_) { msg.style.color = ""; msg.textContent = t("noConnect"); }
+      } })), msg,
+      el("div", { class: "row" }, el("button", { text: t("close"), onclick: () => this.closeModal() })));
   }
 
   // ---------- teclas rápidas ----------

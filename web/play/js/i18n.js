@@ -46,6 +46,18 @@ const ES = {
   logoutConfirm: "Salir",
   install: "Instalar como app", installIos: "En iPhone: tocá Compartir y después \"Agregar a inicio\" para tenerlo como app.",
   attackNext: "Atacar al más cercano", stopAll: "Parar", chatBtn: "Chat", fullscreen: "Pantalla completa",
+  guestPlay: "Jugar sin cuenta", guestHint: "Elegís nombre y vocación, y entrás. Sin email ni contraseña.",
+  haveAccount: "¿Ya tienes cuenta?", remember: "Recordarme en este dispositivo", guestTitle: "Elige el nombre de tu personaje",
+  charName: "Nombre", male: "Hombre", female: "Mujer", start: "Empezar",
+  haveAccountLogin: "¿Ya tienes cuenta? Entra", otherName: "Otro nombre",
+  newAccTitle: "¡Listo! Este dispositivo te recuerda: la próxima vez entrás directo.",
+  newAccNote: "Anótalos para entrar desde otro celular o desde el cliente de PC. Los ves de nuevo en Más → Mi cuenta.",
+  enterWorld: "Entrar al juego", switchAccount: "Cambiar de cuenta", myAccount: "Mi cuenta",
+  wakeOn: "Pantalla prendida: sí", wakeOff: "Pantalla prendida: no",
+  reconnecting: "Se cortó la conexión. Volviendo a entrar…", reconnectFail: "No se pudo volver a entrar.",
+  autoEnter: "Entrando como {n}…", newPassword: "Contraseña nueva (3-20 letras y números)", changePass: "Cambiar contraseña",
+  passChanged: "Contraseña cambiada.", forget: "Olvidar en este dispositivo", notSaved: "(no guardada en este dispositivo)",
+  vocNames: { 4: "Knight", 3: "Paladin", 1: "Sorcerer", 2: "Druid" }, creating: "Creando tu personaje…",
 };
 
 const EN = {
@@ -93,6 +105,18 @@ const EN = {
   up: "Up", lightOn: "Darkness: on", lightOff: "Darkness: off", logoutConfirm: "Log out",
   install: "Install as an app", installIos: "On iPhone: tap Share and then \"Add to Home Screen\" to keep it as an app.",
   attackNext: "Attack the nearest", stopAll: "Stop", chatBtn: "Chat", fullscreen: "Full screen",
+  guestPlay: "Play without an account", guestHint: "Pick a name and vocation, and you're in. No email, no password.",
+  haveAccount: "Already have an account?", remember: "Remember me on this device", guestTitle: "Choose your character's name",
+  charName: "Name", male: "Male", female: "Female", start: "Start",
+  haveAccountLogin: "Already have an account? Log in", otherName: "Another name",
+  newAccTitle: "Done! This device remembers you: next time you go straight in.",
+  newAccNote: "Write them down to play from another phone or the PC client. You can see them again in More → My account.",
+  enterWorld: "Enter the game", switchAccount: "Switch account", myAccount: "My account",
+  wakeOn: "Keep screen on: yes", wakeOff: "Keep screen on: no",
+  reconnecting: "Connection lost. Logging back in…", reconnectFail: "Could not log back in.",
+  autoEnter: "Entering as {n}…", newPassword: "New password (3-20 letters and numbers)", changePass: "Change password",
+  passChanged: "Password changed.", forget: "Forget on this device", notSaved: "(not saved on this device)",
+  creating: "Creating your character…",
 };
 
 const PT = {
@@ -115,6 +139,18 @@ const PT = {
   helpTitle: "Controles",
   install: "Instalar como app", installIos: "No iPhone: toque Compartilhar e depois \"Adicionar à Tela de Início\" para ter como app.",
   attackNext: "Atacar o mais próximo", stopAll: "Parar", fullscreen: "Tela cheia",
+  guestPlay: "Jogar sem conta", guestHint: "Escolha nome e vocação, e entre. Sem email nem senha.",
+  haveAccount: "Já tem conta?", remember: "Lembrar neste dispositivo", guestTitle: "Escolha o nome do seu personagem",
+  charName: "Nome", male: "Homem", female: "Mulher", start: "Começar",
+  haveAccountLogin: "Já tem conta? Entre", otherName: "Outro nome",
+  newAccTitle: "Pronto! Este dispositivo lembra de você: da próxima vez entra direto.",
+  newAccNote: "Anote para jogar de outro celular ou do cliente de PC. Você vê de novo em Mais → Minha conta.",
+  enterWorld: "Entrar no jogo", switchAccount: "Trocar de conta", myAccount: "Minha conta",
+  wakeOn: "Tela ligada: sim", wakeOff: "Tela ligada: não",
+  reconnecting: "A conexão caiu. Entrando de novo…", reconnectFail: "Não foi possível entrar de novo.",
+  autoEnter: "Entrando como {n}…", newPassword: "Senha nova (3-20 letras e números)", changePass: "Trocar senha",
+  passChanged: "Senha trocada.", forget: "Esquecer neste dispositivo", notSaved: "(não salva neste dispositivo)",
+  creating: "Criando seu personagem…",
 };
 
 const lang = (navigator.language || "es").slice(0, 2).toLowerCase();

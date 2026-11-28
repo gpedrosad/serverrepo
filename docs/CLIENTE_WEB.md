@@ -59,6 +59,40 @@ año; el JS va con `Cache-Control: no-cache`.
   handler de fetch rompió iOS en otros clientes). En Android / Chrome aparece "Instalar como app" en la entrada;
   en iPhone, el texto de cómo agregarlo desde Compartir.
 
+## Entrar fácil y quedarse online (28 nov 2026)
+
+Objetivo: que nadie tenga que loguearse y que un corte (celular bloqueado, wifi, reinicio) no lo saque del juego.
+
+- **Jugar sin cuenta** (primera visita a `/play/`): cae directo en "Elige el nombre de tu personaje", con un nombre
+  ya sugerido (🎲 da otro, `randomName` en `main.js`), Knight y Hombre elegidos. Un toque en **Empezar** llama a
+  `POST /api/quick-account` (`web/server.py`): crea cuenta y personaje con contraseña al azar
+  (`generate_password` en `web/data.py`), sin captcha pero con el campo trampa, el tiempo mínimo del formulario y los
+  límites por IP del registro (5 por hora, 15 por día). Después muestra número y contraseña para anotarlos y entra.
+  Queda en `access_log` con `via="web_quick"`. Si el dispositivo ya entró con cuenta alguna vez, muestra el login.
+- **Sesión recordada** (`retro76.session` en `localStorage`: cuenta, contraseña y último personaje): al abrir `/play/`
+  entra directo. En el login es opcional ("Recordarme", marcado); "Cambiar de cuenta" y **Más → Mi cuenta → Olvidar
+  en este dispositivo** la borran. Si la contraseña ya no sirve, la olvida y muestra el login; si el servidor no
+  responde, reintenta cada 5 s.
+- **Mi cuenta** (Más): número y contraseña (con 👁) y cambiar contraseña (`POST /api/change-password`, verifica la
+  actual, `change_password` en `web/data.py`; los intentos fallidos cuentan en los límites por IP).
+- **Reconexión automática** (`startReconnect` en `main.js`): si se corta sin que el servidor diga por qué, muestra
+  "Se cortó la conexión. Volviendo a entrar…" y reintenta (1, 2, 3, 5, 8, 10 y cada 15 s, hasta ~4 min; al volver a
+  la pestaña o al volver la red, al toque). Mantiene el chat. Si el servidor manda un mensaje (ban, etc.) o el
+  personaje murió, no reintenta. Cubre también los reinicios del servidor.
+- **Pantalla prendida** (Screen Wake Lock, `updateWake` en `ui.js`): mientras se juega el celular no apaga la
+  pantalla (si la apaga, el navegador corta). Más → "Pantalla prendida: sí/no".
+- **Gracia al cortarse** (servidor, `Protocol76::ReceiveLoop`): si la conexión se corta **en zona protegida**, el
+  personaje sigue online hasta `disconnectgrace` minutos (config.lua; 15 si no está; 0 la apaga) y, si vuelve a
+  entrar, retoma la misma sesión (el "reattach" que ya existía para los que se cortaban peleando). Afuera de zona
+  protegida, como siempre: sale enseguida salvo que esté peleando. Log de sockets: `disconnect grace start`.
+- **No hay expulsión por inactividad:** `kicktime = 15` está en config.lua pero el código no lo usa. Con el juego
+  abierto (y la pantalla prendida) se puede quedar todo lo que quiera.
+
+Probado el 28 nov 2026 en un server de prueba: crear personaje con un toque (cuenta en la copia de prueba), recargar
+la página y entrar directo, cortar en el templo y volver solo (chat conservado, `reattach` en el log), 70 s cortado
+en el templo siguiendo online, cortado en una zona de caza sin gracia, cambiar contraseña y volver a entrar directo
+con la nueva, pantalla prendida activa.
+
 ## IP real
 
 Sin esto el OT veía a todos los jugadores web con la IP de la red de Docker (`172.18.0.1`): un ban por IP a uno

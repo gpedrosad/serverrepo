@@ -25,14 +25,16 @@ from data import (
     refresh_staff_names,
     VOC_TEMPLATES,
     build_payload,
+    change_password,
     create_account,
+    generate_password,
     get_character_profile,
     read_server_ip,
     server_status_from_files,
 )
 from debug_log import get_logger, log_exception, log_http, setup_logging
 from premium_orders import create_premium_order, parse_addon_selections, parse_multipart_form, premium_config_payload
-from register_guard import RegisterGuard
+from register_guard import RegisterGuard, check_form_timing
 from client_updater import UPDATER_FILES_DIR, build_updater_response
 from zagan_items import image_path, load_catalog
 import play_client
@@ -441,6 +443,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/create-account":
             self._create_account()
+        elif path == "/api/quick-account":
+            self._quick_account()
+        elif path == "/api/change-password":
+            self._change_password()
         elif path == "/api/premium-event":
             self._premium_event()
         elif path == "/api/premium-order":
@@ -500,6 +506,76 @@ class Handler(BaseHTTPRequestHandler):
             funnel.record("account_created", ip, acc=acc, name=name, voc=body.get("voc"))
         else:
             access_log.record("account_create_fail", acc, name, ip, reason=str(result.get("message", ""))[:120])
+        self._json(200, result)
+
+    def _read_json(self, limit: int = 4096) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if length <= 0 or length > limit:
+            return None
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
+        return body if isinstance(body, dict) else None
+
+    def _quick_account(self) -> None:
+        """"Jugar sin cuenta" del cliente web (docs/CLIENTE_WEB.md): crea cuenta + personaje con contraseña al azar.
+        Sin captcha (es para entrar ya), con los mismos límites por IP que el registro y el campo trampa."""
+        body = self._read_json()
+        ip = client_ip(self)
+        if body is None:
+            self._json(400, {"ok": False, "message": "Datos inválidos"})
+            return
+        name = str(body.get("name", ""))[:40]
+        err = None
+        if str(body.get("company", "")):
+            err = "Datos inválidos"
+        if not err:
+            try:
+                err = check_form_timing(float(body.get("form_ts", 0)))
+            except (TypeError, ValueError):
+                err = "Datos inválidos"
+        err = err or guard.check_rate(ip)
+        result = {"ok": False, "message": err} if err else None
+        if result is None:
+            try:
+                sex, voc = int(body.get("sex", -1)), int(body.get("voc", 0))
+            except (TypeError, ValueError):
+                sex, voc = -1, 0
+            password = generate_password()
+            result = create_account(ACCOUNTS_DIR, PLAYERS_DIR, 0, name, password, sex, voc)
+            if result.get("ok"):
+                guard.record_attempt(ip)
+                result = {"ok": True, "account": result["account"], "password": password, "name": name.strip()}
+        acc = int(result.get("account", 0) or 0)
+        if result.get("ok"):
+            access_log.record("account_created", acc, name, ip, voc=body.get("voc"), sex=body.get("sex"), via="web_quick")
+            funnel.record("account_created", ip, acc=acc, name=name, voc=body.get("voc"))
+        else:
+            access_log.record("account_create_fail", acc, name, ip, reason=str(result.get("message", ""))[:120], via="web_quick")
+        self._json(200, result)
+
+    def _change_password(self) -> None:
+        body = self._read_json()
+        ip = client_ip(self)
+        if body is None:
+            self._json(400, {"ok": False, "message": "Datos inválidos"})
+            return
+        err = guard.check_rate(ip)            # también frena a quien pruebe contraseñas ajenas
+        if err:
+            self._json(200, {"ok": False, "message": err})
+            return
+        try:
+            acc = int(body.get("account", 0))
+        except (TypeError, ValueError):
+            acc = 0
+        result = change_password(ACCOUNTS_DIR, acc, str(body.get("password", ""))[:40], str(body.get("new_password", ""))[:40])
+        if not result.get("ok"):
+            guard.record_attempt(ip)
+        access_log.record("password_change" if result.get("ok") else "password_change_fail", acc, "", ip)
         self._json(200, result)
 
     def _bug_report(self) -> None:
