@@ -39,10 +39,10 @@ const A = T.account;
     <p class="account-number"><span class="mono" id="done-number"></span>
       <button type="button" class="btn" id="copy" data-copied={A.copied}>{A.copy}</button></p>
     <p class="muted">{A.doneNote}</p>
-    <p id="done-download" style="margin-top:1.25rem">{A.nextStep}<br>
-      <a class="btn primary big" id="done-dl" href={localePath(lang, '/cliente')} style="margin-top:.6rem"
+    <p class="actions" style="margin-top:1.25rem"><a class="btn primary big" href="/play/">{T.home.playNow}</a></p>
+    <p id="done-download" class="muted" style="margin-top:1rem">{T.home.orDownload}<br>
+      <a class="btn" id="done-dl" href={localePath(lang, '/cliente')} style="margin-top:.6rem"
          data-win={T.home.dlWin} data-mac={T.home.dlMac}>{T.home.dlWin}</a></p>
-    <p class="muted hidden" id="done-pc">{A.usePc}</p>
   </section>
 </Base>
 
@@ -63,8 +63,7 @@ const A = T.account;
     const os = detectOS();
     const dl = $('done-dl');
     if (os === 'mobile') {
-      $('done-download').classList.add('hidden');
-      $('done-pc').classList.remove('hidden');
+      $('done-download').classList.add('hidden');      // en el celular se juega en el navegador
     } else {
       const mac = os === 'mac';
       dl.href += mac ? '?d=mac' : '?d=win';

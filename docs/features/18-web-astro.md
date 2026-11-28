@@ -100,6 +100,19 @@ páginas del sitio que no son solo en español y `/character/...`) a `/en/...` o
     enlace "¿Usas Windows/macOS? Ver los pasos" y dos problemas comunes. Desde `?d=win` o `?d=mac` la descarga arranca
     sola (el zip va con `Content-Disposition: attachment`) y deja los pasos a la vista. `detectOS()` está en
     `lib/client.js`. Los tamaños de los zips están fijos en `cliente.astro`: actualizarlos si cambian mucho.
+- **Jugar en el navegador** (28 nov 2026, [CLIENTE_WEB.md](../CLIENTE_WEB.md)). Reemplaza lo de arriba donde se pisan:
+  - **Jugar** de la cabecera y el botón fijo van a **`/play/`** (el cliente web; ahí está "Crear cuenta").
+  - **Portada** (`index.astro`): paisaje pixel art a todo el ancho (`.hero-full`) con "Gratis · Sin descargas",
+    "El Tibia 7.6 de siempre. / Juega desde el navegador.", **Jugar ahora** (→ `/play/`), **Crear cuenta** y
+    "¿Prefieres el cliente de PC? Descarga el cliente" (escondido en el celular). Debajo, **Directo en tu navegador**:
+    capturas reales del cliente web en una ventana de PC y en un celular (`web/assets/home/play-desktop-*.jpg`,
+    `play-phone-360.jpg`, sacadas de un server de prueba con bots renombrados) y cuatro datos (Computador, Celular y
+    tablet, Sin descargar nada, Se instala como app). Ya no hay aviso de "se juega en PC".
+  - **La imagen** (`hero-980.jpg` / `hero-1960.jpg`) la arma `scripts/web/make-hero-art.py` (sin dependencias): cielo
+    al atardecer, montañas, mar de nubes y una loma dibujados a 392x168 y agrandados x5 sin suavizar, con los sprites
+    reales del cliente: knight, paladin, sorcerer y druid de espaldas y un dragón volando. Idea tomada del hero de
+    Minibia, pero la imagen es propia. `--things` = carpeta con `Tibia.dat`/`Tibia.spr`; `--seed` cambia nubes y relieve.
+  - **Cuenta creada:** botón grande **Jugar ahora** (→ `/play/`) y, en PC, la descarga como segunda opción.
 - **Seguridad de la web:** ver [`../systems/WEB_SECURITY.md`](../systems/WEB_SECURITY.md).
 
 ## Wiki

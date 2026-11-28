@@ -77,6 +77,7 @@ a { color: var(--accent); }
   grid-area: side; background: var(--bg-raise); border-left: 1px solid var(--rule); padding: 8px; overflow-y: auto;
   display: flex; flex-direction: column; gap: 6px; min-height: 0;
 }
+.side > * { flex-shrink: 0; }   /* con poco alto, el panel hace scroll en vez de aplastar barras y avisos */
 .chat { grid-area: chat; display: flex; flex-direction: column; border-top: 1px solid var(--rule); background: var(--bg); min-height: 0; }
 
 .bars { display: flex; flex-direction: column; gap: 4px; }

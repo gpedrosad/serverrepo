@@ -10,7 +10,7 @@ const ld = {
   '@graph': [
     { '@type': 'WebSite', name: 'Retro76', url: 'https://retro76.cl/', inLanguage: T.htmlLang, description: T.home.ldDescription },
     { '@type': 'VideoGame', name: 'Retro76', url: 'https://retro76.cl/', genre: 'MMORPG',
-      gamePlatform: ['Windows', 'macOS'], playMode: 'MultiPlayer', applicationCategory: 'Game', inLanguage: T.htmlLang,
+      gamePlatform: ['Web browser', 'Windows', 'macOS', 'Android', 'iOS'], playMode: 'MultiPlayer', applicationCategory: 'Game', inLanguage: T.htmlLang,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock' } },
   ],
 };
@@ -18,18 +18,34 @@ const ld = {
 <Base lang={lang} title={T.home.title} path="/">
   <script slot="head" type="application/ld+json" set:html={JSON.stringify(ld)} />
 
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-text">
-      <h1 class="hero-title" id="hero-title">{T.home.heroTitle}</h1>
-      <p class="lede">{T.home.heroSub}</p>
-      <p class="hero-cta"><a class="btn primary big" href={localePath(lang, '/cuenta')}>{T.home.play}</a></p>
-      <p class="muted" id="have-account">{T.home.haveAccount} <a id="dl-link" href={clientPath}>{T.home.getClient}</a> <a href="/play/">{T.home.playWeb}</a></p>
-      <p class="small muted hidden" id="mobile-note">{T.home.heroMobile}</p>
+  <section class="hero-full" aria-labelledby="hero-title">
+    <img class="hero-bg" src="/assets/home/hero-980.jpg" srcset="/assets/home/hero-980.jpg 980w, /assets/home/hero-1960.jpg 1960w"
+         sizes="100vw" width="1960" height="840" alt={T.home.heroImgAlt} fetchpriority="high" />
+    <div class="hero-inner">
+      <p class="eyebrow">{T.home.eyebrow}</p>
+      <h1 class="hero-title" id="hero-title">{T.home.heroTitle}.<span>{T.home.heroTitle2}</span></h1>
+      <p class="hero-sub">{T.home.heroSub2}</p>
+      <p class="hero-cta actions"><a class="btn primary big" href="/play/">{T.home.playNow}</a>
+        <a class="btn big" href={localePath(lang, '/cuenta')}>{T.home.createAccount}</a></p>
+      <p class="small" id="have-account">{T.home.orDownload} <a id="dl-link" href={clientPath}>{T.home.getClient}</a></p>
     </div>
-    <figure class="hero-shot">
-      <img src="/assets/home/plaza-480.jpg" srcset="/assets/home/plaza-480.jpg 480w, /assets/home/plaza-960.jpg 960w"
-           sizes="(max-width: 720px) 100vw, 360px" width="480" height="320" alt={T.home.heroImgAlt} fetchpriority="high" />
-    </figure>
+  </section>
+
+  <section class="devices" aria-labelledby="devices-title">
+    <h2 class="label" id="devices-title">{T.home.devicesTitle}</h2>
+    <a class="mockups" href="/play/" aria-label={T.home.playNow}>
+      <figure class="mock-browser">
+        <div class="mock-bar" aria-hidden="true"><i></i><i></i><i></i><span>retro76.cl/play</span></div>
+        <img src="/assets/home/play-desktop-650.jpg" srcset="/assets/home/play-desktop-650.jpg 650w, /assets/home/play-desktop-1300.jpg 1300w"
+             sizes="(max-width: 720px) 90vw, 560px" width="1300" height="684" loading="lazy" alt={T.home.shotDesktopAlt} />
+      </figure>
+      <figure class="mock-phone">
+        <img src="/assets/home/play-phone-360.jpg" width="360" height="729" loading="lazy" alt={T.home.shotPhoneAlt} />
+      </figure>
+    </a>
+    <ul class="facts">
+      <li>{T.home.devPc}</li><li>{T.home.devPhone}</li><li>{T.home.devNoDl}</li><li>{T.home.devApp}</li>
+    </ul>
   </section>
 
   <section>
@@ -46,9 +62,9 @@ const ld = {
 <script>
   import { getData, esc, charLink, rowsOrEmpty, t, $, detectOS } from '../../lib/client.js';
 
-  // "Ya tengo cuenta": descarga directa del sistema del visitante; en el celular, aviso de que es para PC.
+  // "¿Prefieres el cliente de PC?": descarga directa del sistema del visitante; en el celular no aplica.
   const os = detectOS();
-  if (os === 'mobile') $('mobile-note').classList.remove('hidden');
+  if (os === 'mobile') $('have-account').classList.add('hidden');
   else $('dl-link').href += os === 'mac' ? '?d=mac' : '?d=win';
 
   function render(d) {

@@ -379,6 +379,8 @@ export class Renderer {
       groups.get(k).push(sp);
       return true;
     });
+    const placed = [];     // cajas ya dibujadas: si dos se pisan (gente hablando al lado), la nueva sube
+    const ctxFont = `bold ${fs}px Verdana, Tahoma, sans-serif`;
     for (const list of groups.values()) {
       const lines = [];
       for (const sp of list.slice(-3)) {
@@ -393,7 +395,18 @@ export class Renderer {
       let [ax, ay] = this.toScreen(sx + 16, sy - 14);
       ay -= (lines.length - 1) * (fs + 2);
       ax = Math.max(80, Math.min(this.canvas.width - 80, ax));
-      ay = Math.max(fs + 4, ay);
+      ctx.font = ctxFont;
+      const w = Math.max(...lines.map(([ln]) => ctx.measureText(ln).width)) + 6;
+      const h = lines.length * (fs + 2);
+      let top = ay - fs;
+      for (let guard = 0; guard < 8; guard++) {
+        const hit = placed.find((b) => ax - w / 2 < b.x + b.w / 2 && ax + w / 2 > b.x - b.w / 2 && top < b.top + b.h && top + h > b.top);
+        if (!hit) break;
+        top = hit.top - h - 2;
+      }
+      top = Math.max(4, top);
+      placed.push({ x: ax, w, top, h });
+      ay = top + fs;
       for (const [ln, color] of lines) { this.text(ln, ax, ay, color, fs); ay += fs + 2; }
     }
     // mensajes al centro y estado abajo
