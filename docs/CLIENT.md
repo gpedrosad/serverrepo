@@ -1,5 +1,7 @@
 # Cliente Tibia 7.6 para YurOTS
 
+> Para jugar sin descargar nada está el cliente web (`https://retro76.cl/play/`): [CLIENTE_WEB.md](CLIENTE_WEB.md).
+
 ## Recomendado en Mac: OTClientV8
 
 Usá **otclientv8-master** (sin Wine, sin IP changer manual):

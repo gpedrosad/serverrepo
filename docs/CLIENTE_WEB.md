@@ -1,0 +1,95 @@
+# Cliente web (jugar en el navegador)
+
+Desde el 28 nov 2026: **https://retro76.cl/play/** (también `/jugar` y `/jogar`). Se juega sin descargar nada,
+con la misma cuenta. Enlaces en la portada ("o juega en el navegador") y en `/cliente`.
+
+## Qué opciones había y por qué este
+
+| Opción | Por qué no / sí |
+|---|---|
+| OTClient (mehah) compilado a WebAssembly | Pesado (decenas de MB), hay que portar los módulos propios del cliente (`clienteretro`: íconos con cuenta regresiva, updater) y armar la compilación con emscripten. Usa 2-3 veces más CPU que el de escritorio. |
+| Streaming de un cliente de escritorio (noVNC) | Un proceso por jugador en el VPS de 1 GB; con lag. |
+| **Cliente propio en JavaScript** (elegido) | El protocolo 7.6 no tiene cifrado (sin RSA ni XTEA) y el server no manda opcodes propios: los íconos de hechizos van como texto (`SPELLS_FEEDBACK.md`). Pesa ~100 KB más los sprites. |
+
+En los tres casos el navegador necesita un puente WebSocket → TCP, porque no puede abrir TCP.
+
+## Piezas
+
+| Dónde | Qué |
+|---|---|
+| `web/play/` | El cliente: `index.html`, `play.css` y módulos ES sin compilar en `js/` |
+| `js/net.js` | WebSocket, armado de paquetes `[u16 largo][datos]`, lista de personajes y entrada al juego |
+| `js/things.js` | Lee `Tibia.dat` (formato 7.55-7.72, igual que `scripts/client-rme/add_black_dragon_look.py`) y `Tibia.spr`; colorea outfits con la capa plantilla (amarillo cabeza, rojo cuerpo, verde piernas, azul pies) |
+| `js/game.js` | Estado y protocolo: todos los opcodes que manda `protocol76.cpp`, acciones del jugador, A* para caminar con clic |
+| `js/render.js` | Mapa de 15x11 en un canvas de 480x352 escalado; pisos visibles, elevación, caminar suave, efectos, proyectiles, luz; nombres y textos nítidos encima |
+| `js/ui.js` / `js/i18n.js` | Paneles, chat, mochilas, menús, arrastrar y soltar, teclado, d-pad táctil, teclas F1-F12. Textos en ES / EN / PT según el navegador |
+| `web/ws_bridge.py` | Puente `/ws/game` → `127.0.0.1:7171`, dentro de `web/server.py` (un hilo por conexión, sin dependencias) |
+| `web/play_client.py` | Sirve `/play/`, `assets.json` y los sprites; comprime `Tibia.spr` una vez en `web/state/play-cache/` |
+
+Los sprites son los del updater del cliente de PC (`web/updater/files/data/things/760/`): al publicar ítems o
+looks nuevos el cliente web los toma solo. Los `.dat` / `.spr` se piden con `?v=<mtime-tamaño>` y se cachean un
+año; el JS va con `Cache-Control: no-cache`.
+
+## Puente WebSocket
+
+- Caddy ya pasa WebSockets: `retro76.cl → 127.0.0.1:8080` sin cambios en el Caddyfile.
+- Revisa el `Origin` (mismo host o `retro76.cl`). Límites: 4 conexiones a la vez y 40 nuevas por minuto por IP,
+  300 en total, frames de hasta 64 KB.
+- **El OT ve a todos los jugadores web con la IP del propio servidor** (el puerto publicado de Docker).
+  Consecuencias: un ban por IP a un jugador web banea a todos los web, y `loginlog` / métricas por IP los
+  juntan. Para cruzar datos, el puente anota la IP real con la cuenta y el personaje en el log `ws`
+  (`ws abre ip=… game acc=… char='…'`). Si hace falta, el arreglo es que el OT acepte la IP que le pase el
+  puente (cambio de C++ en `otserv.cpp`, no hecho).
+- La entrada usa la cuenta y la contraseña igual que el cliente de PC; el formulario deja que el navegador
+  guarde la contraseña. La página solo recuerda el número de cuenta y el último personaje (`localStorage`).
+
+## Controles
+
+- Flechas / teclado numérico: caminar (manteniendo apretado sigue). Ctrl + flecha: girar.
+- Clic en el piso: caminar hasta ahí (A* sobre lo que se ve; si no encuentra camino, "There is no way.").
+- Clic en un **monstruo**: atacarlo (a jugadores solo desde el menú, para no ganar skull sin querer).
+  Alt + clic: atacar a cualquiera. Shift + clic: mirar. Ctrl + clic: usar.
+- Clic derecho (o mantener apretado en el celular): Mirar, Usar / Abrir, Usar con…, Girar, Caminar acá, Atacar,
+  Seguir, Mensaje privado y party.
+- Mochilas: doble clic usa, arrastrar mueve (pide cantidad si es una pila), clic derecho abre el menú.
+- Runas: "Usar con…" y clic en el blanco, en el mapa o en la lista de batalla. O asignarlas a F1-F12 desde el
+  menú del objeto (en mí / en el blanco / elegir dónde). Las teclas también pueden decir un texto (`exura`).
+  Se guardan por personaje en el navegador.
+- Escribir cualquier letra va al chat; Enter envía; `*Nombre* texto` manda un privado. Esc: deja de atacar,
+  seguir o caminar.
+
+## Probarlo sin tocar el server donde se juega
+
+1. Servidor de prueba en el VPS (copia de los datos, puerto 7275, bots de `scripts/ot/make-test-bots.py`):
+   ver `docs/systems/SANITIZER_TESTS.md` §3, con el binario de `~/apps/serverrepo` y `--name yurots-webtest`.
+2. Web de prueba con el código de la rama, en otro puerto y apuntando a ese OT:
+   ```bash
+   rsync -a --delete --exclude state --exclude dist --exclude logs --exclude updater web/ vps:build/webclient-web/web/
+   ssh vps 'cd ~/build/webclient-web && mkdir -p web/updater web/state && rsync -a ~/apps/serverrepo/web/updater/files web/updater/ && \
+     docker run -d --name retro76-webtest --network host --user $(id -u):$(id -g) -e PORT=8091 -e WEB_BIND=127.0.0.1 \
+     -e OT_PORT=7275 -v ~/build/webclient-web:/repo -w /repo/web python:3.12-slim python server.py'
+   ssh -f -N -L 8091:127.0.0.1:8091 vps     # y abrir http://localhost:8091/play/
+   ```
+   En la Mac no hay Python 3.12 (`web/server.py` usa `cgi`, que ya no está en 3.13) ni Docker.
+3. Entrar con la cuenta 111112 (Bot GM): `/killmonsters`, `/up`, `/down`, `/t` sirven para probar pisos.
+4. Al terminar: `docker rm -f yurots-webtest retro76-webtest` y borrar `~/build/webclient-*` con un contenedor
+   (los archivos del OT quedan de root).
+
+Desde la consola del navegador, `window.retro76` tiene el estado (`.game`, `.things`, `.ui`).
+
+Probado el 28 nov 2026 en Chrome (escritorio): lista de personajes, entrar, ver mapa y criaturas con sus
+colores, caminar con flechas y con clic, cambiar de piso, hablar, mensajes del server, abrir la mochila,
+arrastrar del inventario al piso y de vuelta, atacar con clic, menú del clic derecho, runa "usar con" en el
+piso. **Falta probarlo en un celular de verdad** (el diseño para pantallas chicas y el d-pad están hechos pero
+no se vieron).
+
+## Errores que ya pasaron
+
+- La escalera de criaturas: el server manda las cosas de cada casilla en este orden: piso, mancha, ítems de
+  arriba (bordes, paredes), criaturas, ítems comunes (el último que llegó primero). El cliente guarda la casilla
+  tal cual llega y, al agregar con `0x6A`, inserta con la misma regla. Si no, `0x6C` / `0x6D` sacan la cosa
+  equivocada.
+- La cámara no es la posición del jugador: la mueven `0x65`-`0x68` (como en OTClient). En un paso en diagonal el
+  server manda primero la fila con la x vieja y después la columna con la y nueva.
+- Los cambios de piso llegan como `0x64` (descripción entera), no como `0xBE` / `0xBF`.
+- Los sprites 7.6 se ven "inclinados" (perspectiva del juego): no es un error de dibujo.

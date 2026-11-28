@@ -14,6 +14,7 @@ const fill = (html) => html.replace('{account}', localePath(lang, '/cuenta')).re
 <Base lang={lang} title={`${T.client.title} — Retro76`} path="/cliente" description={T.client.description}>
   <section>
     <h1 class="title">{T.client.title}</h1>
+    <p class="muted"><a href="/play/">{T.home.playWebLong}</a>.</p>
     <p class="notice hidden" id="dl-started" role="status" data-text={T.client.started}>
       <span id="dl-started-text"></span>
       <span class="muted">{T.client.notStarted} <a id="dl-retry" href="#">{T.client.here}</a>.</span>

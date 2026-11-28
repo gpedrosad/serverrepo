@@ -126,6 +126,10 @@ ssh thinkpad 'cd ~/apps/serverrepo && tar czf - web/updater/files web/downloads'
   ssh vps 'cd ~/apps/serverrepo && rm -rf web/updater/files && tar xzf - && git -C ~/apps/clienteretro pull -q'
 ```
 
+El **cliente web** (`/play/`, [CLIENTE_WEB.md](../CLIENTE_WEB.md)) usa esos mismos `Tibia.dat` / `Tibia.spr` de
+`web/updater/files`: queda al día con la misma copia. Su puente WebSocket (`/ws/game`) vive en `retro76-web` y se
+conecta a `127.0.0.1:7171`; reiniciar `retro76-web` corta a los jugadores web (vuelven a entrar con un botón).
+
 La web de la ThinkPad (8080) sigue prendida a propósito: un cliente viejo que todavía apunta a
 `192.168.1.17` recibe de ahí el `init.lua` nuevo y queda apuntando al VPS. Se puede apagar cuando todos los
 clientes hayan abierto al menos una vez.
