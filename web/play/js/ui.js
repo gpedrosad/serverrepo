@@ -60,6 +60,8 @@ export class UI {
   enterGame(charName) {
     this.charName = charName;
     this.hotkeys = this.loadHotkeys();
+    this.renderHotbar();
+    document.body.classList.remove("chat-open");
     this.resetChat();
     this.renderer.resize();
     this.renderInventory();
@@ -218,7 +220,7 @@ export class UI {
 
     this.bindMap();
     this.bindKeys();
-    this.bindDpad();
+    this.bindJoystick();
     window.addEventListener("resize", () => this.renderer.resize());
     new ResizeObserver(() => this.renderer.resize()).observe($("map"));
     document.addEventListener("pointerdown", (e) => {
@@ -775,20 +777,94 @@ export class UI {
     window.addEventListener("blur", () => this.held.clear());
   }
 
-  bindDpad() {
-    for (const b of document.querySelectorAll("#dpad button")) {
-      const d = b.dataset.dir;
-      b.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        if (d === "stop") { this.game.stop(); return; }
-        this.held.set("dpad", Number(d));
-        if (this.game.canStep(performance.now())) this.game.walk(Number(d));
-        b.setPointerCapture(e.pointerId);
+  // Joystick de 8 direcciones (celular): mientras se mantiene inclinado, camina.
+  bindJoystick() {
+    const zone = $("joystick"), knob = zone.querySelector(".knob");
+    const dirFor = (dx, dy) => {
+      const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));   // 0 E, 2 S, ±4 O, -2 N
+      return { 0: 1, 1: 5, 2: 2, 3: 6, 4: 3, "-4": 3, "-3": 7, "-2": 0, "-1": 4 }[sector];
+    };
+    const move = (e) => {
+      const r = zone.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const max = r.width * 0.32, d = Math.hypot(dx, dy);
+      if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (d < r.width * 0.14) { this.held.delete("joy"); return; }
+      const dir = dirFor(dx, dy);
+      const was = this.held.get("joy");
+      this.held.set("joy", dir);
+      if (was !== dir && this.game.canStep(performance.now())) this.game.walk(dir);
+    };
+    const end = () => {
+      this.held.delete("joy");
+      knob.style.transform = "";
+      zone.classList.remove("active");
+    };
+    zone.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      zone.setPointerCapture(e.pointerId);
+      zone.classList.add("active");
+      if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {}
+      move(e);
+    });
+    zone.addEventListener("pointermove", (e) => { if (zone.hasPointerCapture(e.pointerId)) move(e); });
+    zone.addEventListener("pointerup", end);
+    zone.addEventListener("pointercancel", end);
+    zone.addEventListener("lostpointercapture", end);
+
+    $("act-attack").addEventListener("click", () => this.attackNext());
+    $("act-stop").addEventListener("click", () => { this.endUseWith(); this.game.stop(); });
+    $("act-chat").addEventListener("click", () => {
+      const open = document.body.classList.toggle("chat-open");
+      if (open) setTimeout(() => $("chat-input").focus(), 30);
+      else $("chat-input").blur();
+      this.renderer.resize();
+    });
+    $("btn-fullscreen").addEventListener("click", () => {
+      const el = document.documentElement;
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    });
+  }
+
+  // Ataca al monstruo más cercano; si ya hay blanco, pasa al siguiente.
+  attackNext() {
+    const g = this.game, p = g.player;
+    if (!p || !p.pos) return;
+    const list = [...g.creatures.values()].filter((c) => c.pos && isMonsterId(c.id) && c.pos.z === p.pos.z &&
+      Math.abs(c.pos.x - p.pos.x) <= 7 && Math.abs(c.pos.y - p.pos.y) <= 5 && c.outfit && (c.outfit.type || c.outfit.item));
+    if (!list.length) { this.renderer.setStatus(t("battleEmpty")); return; }
+    const dist = (c) => Math.max(Math.abs(c.pos.x - p.pos.x), Math.abs(c.pos.y - p.pos.y));
+    list.sort((a, b) => dist(a) - dist(b) || a.id - b.id);
+    const i = list.findIndex((c) => c.id === g.attackId);
+    const next = list[(i + 1) % list.length];
+    if (next.id !== g.attackId) g.attack(next.id);
+  }
+
+  renderHotbar() {
+    const bar = $("hotbar");
+    bar.textContent = "";
+    for (let n = 1; n <= 12; n++) {
+      const hk = (this.hotkeys || {})[n];
+      const b = el("button", { class: `hk${hk ? "" : " empty"}`, type: "button", title: `F${n}` }, el("span", { class: "k", text: `F${n}` }));
+      if (hk && hk.itemId) {
+        const cv = el("canvas", { width: "32", height: "32" });
+        drawItemIcon(this.things, cv, hk.itemId, 1);
+        b.append(cv);
+      } else if (hk && hk.text) {
+        b.append(el("span", { class: "tx", text: hk.text.slice(0, 12) }));
+      }
+      b.addEventListener("click", () => {
+        if (!hk) { this.hotkeysModal(); return; }
+        this.runHotkey(n);
+        b.classList.add("flash");
+        setTimeout(() => b.classList.remove("flash"), 180);
       });
-      const release = () => this.held.delete("dpad");
-      b.addEventListener("pointerup", release);
-      b.addEventListener("pointercancel", release);
-      b.addEventListener("lostpointercapture", release);
+      b.addEventListener("contextmenu", (e) => { e.preventDefault(); this.hotkeysModal(); });
+      bar.append(b);
     }
   }
 
@@ -897,6 +973,7 @@ export class UI {
         }
         this.hotkeys = out;
         this.saveHotkeys();
+        this.renderHotbar();
         this.closeModal();
       } })));
   }

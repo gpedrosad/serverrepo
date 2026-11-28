@@ -36,6 +36,7 @@ const ES = {
     "Runas: clic derecho → Usar con… y después clic en el blanco. O asignalas a una tecla F1–F12.",
     "Escribí y apretá Enter para hablar (los hechizos se dicen así: exura, utevo lux…).",
     "Esc: dejar de atacar, de seguir o de caminar.",
+    "En el celular: joystick para caminar, ⚔ ataca al monstruo más cercano (tocalo de nuevo para pasar al siguiente), ✋ para todo. Tocar el mapa camina; mantener apretado abre el menú.",
   ],
   skillNames: ["Puño", "Maza", "Espada", "Hacha", "Distancia", "Escudo", "Pesca"],
   level: "Nivel", magic: "Magic level", exp: "Experiencia",
@@ -43,6 +44,8 @@ const ES = {
   slotNames: { 1: "Cabeza", 2: "Collar", 3: "Mochila", 4: "Armadura", 5: "Mano der.", 6: "Mano izq.", 7: "Piernas", 8: "Pies", 9: "Anillo", 10: "Munición" },
   up: "Subir", lightOn: "Oscuridad: sí", lightOff: "Oscuridad: no",
   logoutConfirm: "Salir",
+  install: "Instalar como app", installIos: "En iPhone: tocá Compartir y después \"Agregar a inicio\" para tenerlo como app.",
+  attackNext: "Atacar al más cercano", stopAll: "Parar", chatBtn: "Chat", fullscreen: "Pantalla completa",
 };
 
 const EN = {
@@ -81,12 +84,15 @@ const EN = {
     "Runes: right click → Use with… then click the target. Or assign them to an F1–F12 key.",
     "Type and press Enter to talk (spells are said this way: exura, utevo lux…).",
     "Esc: stop attacking, following or walking.",
+    "On a phone: joystick to walk, ⚔ attacks the nearest monster (tap again for the next one), ✋ stops everything. Tap the map to walk; long press opens the menu.",
   ],
   skillNames: ["Fist", "Club", "Sword", "Axe", "Distance", "Shielding", "Fishing"],
   level: "Level", magic: "Magic level", exp: "Experience",
   iconNames: { 1: "Poisoned", 2: "Burning", 4: "Electrified", 8: "Drunk", 16: "Mana shield", 32: "Paralyzed", 64: "Haste", 128: "In battle" },
   slotNames: { 1: "Head", 2: "Necklace", 3: "Backpack", 4: "Armor", 5: "Right hand", 6: "Left hand", 7: "Legs", 8: "Feet", 9: "Ring", 10: "Ammo" },
   up: "Up", lightOn: "Darkness: on", lightOff: "Darkness: off", logoutConfirm: "Log out",
+  install: "Install as an app", installIos: "On iPhone: tap Share and then \"Add to Home Screen\" to keep it as an app.",
+  attackNext: "Attack the nearest", stopAll: "Stop", chatBtn: "Chat", fullscreen: "Full screen",
 };
 
 const PT = {
@@ -107,6 +113,8 @@ const PT = {
   battleEmpty: "Ninguém por perto.", moveCount: "Quantos mover?", ok: "OK", cancel: "Cancelar", close: "Fechar",
   save: "Salvar", noTarget: "Você não tem um alvo.", notFound: "Você não tem esse item numa mochila aberta.",
   helpTitle: "Controles",
+  install: "Instalar como app", installIos: "No iPhone: toque Compartilhar e depois \"Adicionar à Tela de Início\" para ter como app.",
+  attackNext: "Atacar o mais próximo", stopAll: "Parar", fullscreen: "Tela cheia",
 };
 
 const lang = (navigator.language || "es").slice(0, 2).toLowerCase();

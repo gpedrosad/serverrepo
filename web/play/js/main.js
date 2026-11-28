@@ -52,6 +52,42 @@ async function loadThings() {
   return new Things(dat.buffer.slice(dat.byteOffset, dat.byteOffset + dat.byteLength), spr.buffer);
 }
 
+// Celular / tablet: clases en <body> que usa play.css. ?mobile=1 lo fuerza (para probar en la PC).
+const FORCE_MOBILE = /[?&]mobile=1\b/.test(location.search);
+function updateLayout() {
+  const coarse = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+  const w = window.innerWidth, h = window.innerHeight;
+  const mobile = FORCE_MOBILE || (coarse && Math.min(w, h) <= 900) || w <= 860 || h <= 520;
+  document.body.classList.toggle("mobile", mobile);
+  document.body.classList.toggle("portrait", mobile && h > w);
+}
+updateLayout();
+window.addEventListener("resize", updateLayout);
+window.addEventListener("orientationchange", () => setTimeout(updateLayout, 150));
+
+// Instalar como app: Android / Chrome dan el aviso; en iPhone se explica cómo.
+function setupInstall() {
+  const standalone = (window.matchMedia && (matchMedia("(display-mode: standalone)").matches ||
+    matchMedia("(display-mode: fullscreen)").matches)) || navigator.standalone;
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (standalone) return;
+  let prompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    prompt = e;
+    $("install-btn").classList.remove("hidden");
+  });
+  $("install-btn").addEventListener("click", async () => {
+    if (!prompt) return;
+    prompt.prompt();
+    try { await prompt.userChoice; } catch (_) {}
+    prompt = null;
+    $("install-btn").classList.add("hidden");
+  });
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) $("install-ios").classList.remove("hidden");
+}
+
 class App {
   constructor() {
     this.session = null;   // {account, password, chars, name}
@@ -60,6 +96,7 @@ class App {
 
   async start() {
     applyStatic();
+    setupInstall();
     show("screen-loading");
     try {
       this.things = await loadThings();

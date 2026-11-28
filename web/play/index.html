@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#0d0d0c">
 <title>Retro76 — Jugar</title>
 <link rel="icon" href="/favicon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Retro76">
 <link rel="stylesheet" href="play.css?v=__V__">
 </head>
 <body>
@@ -31,6 +37,8 @@
       <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit" class="primary" data-t="enter">Entrar</button>
     <p id="login-msg" class="msg"></p>
+    <button id="install-btn" type="button" class="hidden" data-t="install">Instalar como app</button>
+    <p id="install-ios" class="small muted hidden" data-t="installIos">En iPhone: tocá Compartir y después "Agregar a inicio" para tenerlo como app.</p>
     <p class="small links"><a href="/cuenta" target="_blank" data-t="create">Crear cuenta</a> · <a href="/cliente" target="_blank" data-t="download">Cliente para PC</a> · <a href="/" data-t="site">Sitio</a></p>
   </form>
 </section>
@@ -55,11 +63,6 @@
   <div class="game">
     <div class="view">
       <canvas id="map"></canvas>
-      <div id="dpad" class="dpad">
-        <button data-dir="7">↖</button><button data-dir="0">↑</button><button data-dir="4">↗</button>
-        <button data-dir="3">←</button><button data-dir="stop">■</button><button data-dir="1">→</button>
-        <button data-dir="6">↙</button><button data-dir="2">↓</button><button data-dir="5">↘</button>
-      </div>
       <div id="usewith-hint" class="usewith hidden" data-t="usewith">Elegí dónde usarlo (Esc cancela)</div>
     </div>
 
@@ -106,10 +109,22 @@
           <button id="btn-channels" data-t="channels">Canales</button>
           <button id="btn-light" data-t="light">Oscuridad</button>
           <button id="btn-help" data-t="help">Controles</button>
+          <button id="btn-fullscreen" data-t="fullscreen">Pantalla completa</button>
           <button id="btn-logout" class="danger" data-t="logout">Salir</button>
         </div>
       </div>
     </aside>
+
+    <div class="pad">
+      <div id="joystick" class="joystick"><div class="knob"></div></div>
+      <div class="actions">
+        <button id="act-attack" type="button" title="Atacar al más cercano" data-tt="attackNext">⚔</button>
+        <button id="act-stop" type="button" title="Parar" data-tt="stopAll">✋</button>
+        <button id="act-chat" type="button" title="Chat" data-tt="chatBtn">💬</button>
+      </div>
+    </div>
+
+    <div id="hotbar" class="hotbar"></div>
 
     <div class="chat">
       <div class="chat-tabs" id="chat-tabs"></div>

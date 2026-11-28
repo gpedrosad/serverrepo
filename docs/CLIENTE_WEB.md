@@ -43,9 +43,28 @@ año; el JS va con `Cache-Control: no-cache`.
 - La entrada usa la cuenta y la contraseña igual que el cliente de PC; el formulario deja que el navegador
   guarde la contraseña. La página solo recuerda el número de cuenta y el último personaje (`localStorage`).
 
+## Celular, tablet y app (28 nov 2026)
+
+- `main.js` pone `body.mobile` (pantalla táctil de hasta 900 px de lado corto, o ventana de hasta 860 de ancho o
+  520 de alto) y `body.portrait` si además es vertical. `play.css` arma el diseño con esas clases, no con media
+  queries. **`/play/?mobile=1` fuerza el modo celular** en la PC (así se probó).
+- **Vertical:** mapa arriba, barra de teclas, joystick + ⚔ ✋ a la izquierda del panel, chat abajo.
+- **Horizontal:** mapa grande con el joystick abajo a la izquierda (en la franja negra) y ⚔ ✋ 💬 a la derecha;
+  el chat es flotante y se abre con 💬 (con el chat abierto el joystick se esconde y los botones suben).
+- **Joystick** de 8 direcciones (`bindJoystick` en `ui.js`): mientras se mantiene inclinado sigue caminando;
+  al soltar frena. **⚔** ataca al monstruo más cercano y, tocado de nuevo, pasa al siguiente (`attackNext`).
+  **✋** deja de atacar, seguir y caminar.
+- **Barra de teclas** (F1-F12) visible en PC y celular: tocarla usa la tecla; vacía o clic derecho, configura.
+- Botones y menús más grandes, inputs de 16 px (iOS no hace zoom al escribir), áreas seguras del notch,
+  "Pantalla completa" en Más.
+- **App instalable (PWA):** `manifest.json` (pantalla completa, cualquier orientación), íconos en `icons/`
+  (sacados del favicon, escalados sin suavizar) y `sw.js` mínimo **sin handler de fetch** (el juego es online; un
+  handler de fetch rompió iOS en otros clientes). En Android / Chrome aparece "Instalar como app" en la entrada;
+  en iPhone, el texto de cómo agregarlo desde Compartir.
+
 ## Controles
 
-- Flechas / teclado numérico: caminar (manteniendo apretado sigue). Ctrl + flecha: girar.
+- Flechas / teclado numérico: caminar (manteniendo apretado sigue). Ctrl + flecha: girar. En el celular, joystick.
 - Clic en el piso: caminar hasta ahí (A* sobre lo que se ve; si no encuentra camino, "There is no way.").
 - Clic en un **monstruo**: atacarlo (a jugadores solo desde el menú, para no ganar skull sin querer).
   Alt + clic: atacar a cualquiera. Shift + clic: mirar. Ctrl + clic: usar.
@@ -80,8 +99,10 @@ Desde la consola del navegador, `window.retro76` tiene el estado (`.game`, `.thi
 Probado el 28 nov 2026 en Chrome (escritorio): lista de personajes, entrar, ver mapa y criaturas con sus
 colores, caminar con flechas y con clic, cambiar de piso, hablar, mensajes del server, abrir la mochila,
 arrastrar del inventario al piso y de vuelta, atacar con clic, menú del clic derecho, runa "usar con" en el
-piso. **Falta probarlo en un celular de verdad** (el diseño para pantallas chicas y el d-pad están hechos pero
-no se vieron).
+piso. El modo celular se probó con `?mobile=1` en una ventana angosta (vertical) y simulando 844x390
+(horizontal): joystick (un toque = un paso; mantenido = sigue caminando y frena al soltar), ⚔ elige al monstruo
+más cercano, barra de teclas, chat flotante. **Falta probarlo en un celular de verdad** (toques reales, teclado
+del teléfono, instalar como app).
 
 ## Errores que ya pasaron
 

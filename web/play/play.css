@@ -16,10 +16,11 @@
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
   --side-w: 248px;
-  --chat-h: 168px;
+  --chat-h: 150px;
+  --hot-h: 48px;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--sans); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--sans); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { overflow: hidden; -webkit-tap-highlight-color: transparent; }
 button, input, select { font: inherit; color: inherit; }
 button {
@@ -61,10 +62,13 @@ a { color: var(--accent); }
 .motd { white-space: pre-line; margin: 0; }
 
 /* ---------- juego ---------- */
-#screen-game { position: fixed; inset: 0; }
+#screen-game {
+  position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 .game {
-  height: 100%; display: grid; grid-template-columns: 1fr var(--side-w); grid-template-rows: 1fr var(--chat-h);
-  grid-template-areas: "view side" "chat side";
+  height: 100%; display: grid; grid-template-columns: 1fr var(--side-w); grid-template-rows: 1fr var(--hot-h) var(--chat-h);
+  grid-template-areas: "view side" "hot side" "chat side"; position: relative;
 }
 .view { grid-area: view; position: relative; background: #000; min-height: 0; min-width: 0; }
 #map { width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
@@ -140,11 +144,36 @@ a { color: var(--accent); }
 .chat-input select { padding: 6px 4px; }
 .chat-input button { padding: 6px 10px; }
 
-.dpad {
-  position: absolute; left: 10px; bottom: 10px; display: none; grid-template-columns: repeat(3, 46px);
-  grid-template-rows: repeat(3, 46px); gap: 4px; opacity: 0.72; touch-action: none;
+.hotbar {
+  grid-area: hot; display: flex; gap: 4px; padding: 3px 6px; overflow-x: auto; align-items: center;
+  background: var(--bg); border-top: 1px solid var(--rule); scrollbar-width: none;
 }
-.dpad button { padding: 0; font-size: 18px; border-radius: 10px; background: rgba(20, 20, 18, 0.75); user-select: none; }
+.hotbar::-webkit-scrollbar { display: none; }
+.hk {
+  flex: none; width: 40px; height: 40px; position: relative; padding: 0; border-radius: 6px; background: #0a0a09;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.hk.empty { border-style: dashed; opacity: 0.55; }
+.hk canvas { width: 32px; height: 32px; image-rendering: pixelated; pointer-events: none; }
+.hk .k { position: absolute; left: 2px; top: 0; font: 700 9px var(--mono); color: var(--faint); pointer-events: none; }
+.hk .tx { font: 700 9.5px/1.05 var(--sans); color: var(--fg); padding: 8px 2px 0; word-break: break-all; pointer-events: none; }
+.hk.flash { border-color: var(--accent); }
+
+.pad { display: none; }
+.joystick {
+  width: 120px; height: 120px; border-radius: 50%; position: relative; touch-action: none; flex: none;
+  background: rgba(30, 30, 28, 0.55); border: 2px solid rgba(233, 230, 223, 0.18);
+}
+.joystick .knob {
+  position: absolute; width: 46%; height: 46%; left: 27%; top: 27%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #969793, #353633); border: 2px solid #a1a39c;
+}
+.joystick.active { border-color: rgba(224, 170, 72, 0.6); }
+.actions { display: flex; gap: 10px; }
+.actions button {
+  width: 52px; height: 52px; border-radius: 50%; padding: 0; font-size: 22px; touch-action: manipulation;
+  background: rgba(20, 20, 18, 0.8); border: 2px solid rgba(233, 230, 223, 0.35); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+}
 .usewith {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.75);
   padding: 4px 12px; border-radius: 6px; border: 1px solid var(--accent); font-size: 13px; pointer-events: none;
@@ -178,22 +207,44 @@ a { color: var(--accent); }
 .drag-ghost { position: fixed; z-index: 70; pointer-events: none; transform: translate(-50%, -50%); opacity: 0.85; }
 .drag-ghost canvas { width: 40px; height: 40px; image-rendering: pixelated; }
 
-/* ---------- pantallas chicas ---------- */
-@media (max-width: 860px), (max-height: 520px) and (orientation: landscape) {
-  .dpad { display: grid; }
+/* ---------- celular y tablet (body.mobile / body.portrait los pone main.js; ?mobile=1 lo fuerza) ---------- */
+body.mobile input, body.mobile select, body.mobile textarea { font-size: 16px; }   /* sin zoom de iOS al escribir */
+body.mobile .menu button { padding: 12px 14px; font-size: 15px; }
+body.mobile .tabs button, body.mobile .grid-btns button { min-height: 40px; }
+body.mobile .chat-tabs button { padding: 6px 12px; }
+body.mobile .cont-head button { padding: 4px 10px; line-height: 20px; }
+body.mobile .hk { width: 44px; height: 44px; }
+
+/* horizontal: mapa grande, chat flotante con 💬 */
+body.mobile:not(.portrait) { --side-w: 236px; --hot-h: 50px; }
+body.mobile:not(.portrait) .game { grid-template-rows: 1fr var(--hot-h); grid-template-areas: "view side" "hot side"; }
+body.mobile:not(.portrait) .pad {
+  display: block; position: absolute; left: 0; top: 0; right: var(--side-w); bottom: var(--hot-h); pointer-events: none; z-index: 5;
 }
-@media (max-width: 860px) and (orientation: portrait) {
-  :root { --chat-h: 150px; }
-  .game {
-    grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) var(--chat-h);
-    grid-template-areas: "view" "side" "chat";
-  }
-  .view { aspect-ratio: 15 / 11; width: 100%; }
-  .side { border-left: none; border-top: 1px solid var(--rule); }
-  .dpad { grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); left: 6px; bottom: 6px; }
+body.mobile:not(.portrait) .joystick { position: absolute; left: 12px; bottom: 12px; pointer-events: auto; }
+body.mobile:not(.portrait) .actions { position: absolute; right: 12px; bottom: 12px; flex-direction: column; pointer-events: auto; }
+body.mobile:not(.portrait) .chat {
+  display: none; position: absolute; left: 0; right: var(--side-w); bottom: var(--hot-h); height: 55%; z-index: 20;
+  background: rgba(13, 13, 12, 0.94); border-top: 1px solid var(--rule-strong);
 }
-@media (max-height: 520px) and (orientation: landscape) {
-  :root { --side-w: 220px; --chat-h: 96px; }
-  .equip { grid-template-columns: repeat(3, 36px); }
-  .slot { width: 36px; height: 36px; }
+body.mobile.chat-open:not(.portrait) .chat { display: flex; }
+body.mobile:not(.portrait) .equip { grid-template-columns: repeat(3, 38px); }
+body.mobile:not(.portrait) .slot { width: 38px; height: 38px; }
+
+/* vertical: mapa arriba, teclas, joystick a la izquierda del panel, chat abajo */
+body.mobile.portrait { --chat-h: 128px; --hot-h: 52px; }
+body.mobile.portrait .game {
+  grid-template-columns: 136px minmax(0, 1fr); grid-template-rows: auto var(--hot-h) minmax(0, 1fr) var(--chat-h);
+  grid-template-areas: "view view" "hot hot" "pad side" "chat chat";
 }
+body.mobile.portrait .view { aspect-ratio: 15 / 11; width: 100%; }
+body.mobile.portrait .side { border-left: none; border-top: 1px solid var(--rule); }
+body.mobile.portrait .pad {
+  grid-area: pad; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  border-top: 1px solid var(--rule); background: var(--bg); min-height: 0; overflow: hidden;
+}
+body.mobile.portrait .actions button { width: 40px; height: 40px; font-size: 18px; }
+body.mobile.portrait #act-chat { display: none; }
+body.mobile.chat-open:not(.portrait) .pad { z-index: 25; }
+body.mobile.chat-open:not(.portrait) .joystick { display: none; }
+body.mobile.chat-open:not(.portrait) .actions { bottom: auto; top: 10px; flex-direction: row; }
