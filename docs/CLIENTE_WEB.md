@@ -127,6 +127,11 @@ del teléfono, instalar como app).
 
 ## Errores que ya pasaron
 
+- **Dos pasos por toque de tecla** (GM, haste): el paso terminaba antes de soltar la tecla y la tecla "mantenida"
+  daba otro. Ahora un toque da un paso en el keydown, y caminar solo arranca después de `HOLD_REPEAT_MS` (280 ms)
+  con la tecla apretada (`ui.js`, `frame`). Un toque a mitad de un paso queda en `queuedStep` y se da al terminar.
+  Mantener apretado no camina más rápido que la ida y vuelta al server (un paso pendiente a la vez).
+
 - La escalera de criaturas: el server manda las cosas de cada casilla en este orden: piso, mancha, ítems de
   arriba (bordes, paredes), criaturas, ítems comunes (el último que llegó primero). El cliente guarda la casilla
   tal cual llega y, al agregar con `0x6A`, inserta con la misma regla. Si no, `0x6C` / `0x6D` sacan la cosa

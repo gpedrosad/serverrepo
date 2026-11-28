@@ -15,6 +15,7 @@ const KEY_DIRS = {
   Numpad8: 0, Numpad6: 1, Numpad2: 2, Numpad4: 3, Numpad9: 4, Numpad3: 5, Numpad1: 6, Numpad7: 7,
   PageUp: 4, PageDown: 5, End: 6, Home: 7,
 };
+const HOLD_REPEAT_MS = 280;      // tiempo con la tecla apretada antes de seguir caminando solo
 const MSG_COLORS = { red: "#ff5c5c", white: "#ffffff", green: "#5cf05c", blue: "#7fb0ff", yellow: "#ffff00", orange: "#fe8b3a", lblue: "#a0d8ff" };
 
 function el(tag, attrs = {}, ...kids) {
@@ -35,7 +36,8 @@ export class UI {
     this.things = things;
     this.app = app;               // main.js: reconectar, volver a personajes
     this.renderer = new Renderer(game, $("map"));
-    this.held = new Map();        // direcciones apretadas (teclado / d-pad)
+    this.held = new Map();        // direcciones apretadas (teclado / joystick): {dir, since}
+    this.queuedStep = null;       // un toque que se da apenas termine el paso actual
     this.useWith = null;          // {pos, itemId, sp}
     this.drag = null;
     this.channels = new Map();
@@ -49,9 +51,14 @@ export class UI {
   // ---------- ciclo ----------
   frame(now) {
     const g = this.game;
-    if (g.online && this.held.size && g.canStep(now)) {
-      const dir = [...this.held.values()].pop();
-      g.walk(dir);
+    // Un toque = un paso (se da en el keydown). Si la tecla sigue apretada más de HOLD_REPEAT_MS, sigue caminando.
+    // Sin esa espera, con mucha velocidad (GM, haste) el paso terminaba antes de soltar la tecla y daba dos.
+    if (g.online && this.queuedStep !== null && g.canStep(now)) {
+      g.walk(this.queuedStep);          // toque que llegó mientras terminaba el paso anterior
+      this.queuedStep = null;
+    } else if (g.online && this.held.size && g.canStep(now)) {
+      const h = [...this.held.values()].pop();
+      if (now - h.since >= HOLD_REPEAT_MS) g.walk(h.dir);
     }
     this.renderer.draw(now);
     if (now - this.lastBattle > 400) { this.lastBattle = now; this.renderBattle(); }
@@ -750,6 +757,7 @@ export class UI {
         if (!$("menu").classList.contains("hidden")) { this.closeMenu(); return; }
         if (this.useWith) { this.endUseWith(); return; }
         if (document.activeElement === inp) inp.blur();
+        this.queuedStep = null;
         this.game.stop();
         return;
       }
@@ -765,8 +773,10 @@ export class UI {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) { if (dir < 4 && !e.repeat) this.game.turn(dir); return; }
         if (!this.held.has(e.code)) {
-          this.held.set(e.code, dir);
-          if (this.game.canStep(performance.now())) this.game.walk(dir);
+          const now = performance.now();
+          this.held.set(e.code, { dir, since: now });
+          if (this.game.canStep(now)) this.game.walk(dir);
+          else this.queuedStep = dir;
         }
         return;
       }
@@ -794,8 +804,10 @@ export class UI {
       if (d < r.width * 0.14) { this.held.delete("joy"); return; }
       const dir = dirFor(dx, dy);
       const was = this.held.get("joy");
-      this.held.set("joy", dir);
-      if (was !== dir && this.game.canStep(performance.now())) this.game.walk(dir);
+      if (!was || was.dir !== dir) {
+        this.held.set("joy", { dir, since: performance.now() });
+        if (this.game.canStep(performance.now())) this.game.walk(dir);
+      }
     };
     const end = () => {
       this.held.delete("joy");
