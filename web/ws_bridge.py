@@ -2,15 +2,17 @@
 
 El navegador no puede abrir TCP: cada WebSocket del cliente web es una conexión TCP al OT, y los bytes pasan tal
 cual (protocolo 7.6, sin cifrado). Sin dependencias: corre dentro del hilo del pedido HTTP de web/server.py.
+Antes de los bytes del navegador va un paquete con la IP real del jugador (proxy_header), así los bans por IP,
+`lastip` y el log de entradas del OT ven a cada uno con la suya.
 
 Límites: Origin del mismo sitio, 4 conexiones a la vez y 40 nuevas por minuto por IP, 300 en total, frames de
-hasta 64 KB. El OT ve todas las conexiones web desde el propio servidor, así que acá se anota la IP real con la
-cuenta y el personaje (log "ws") para poder cruzarlo si hace falta.
+hasta 64 KB. El log "ws" anota además la IP real con la cuenta y el personaje.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import os
 import socket
 import struct
@@ -100,6 +102,21 @@ def _describe_first_packet(data: bytes) -> str:
     return "?"
 
 
+def proxy_header(ip: str) -> bytes:
+    """Primer paquete al OT con la IP real del jugador (otserv.cpp, readProxyHeader): [u16 largo][u16 0xFFFE]
+    ["R76P"][IPv4 en orden de red]. El OT solo le cree si la conexión viene de la propia máquina. Con IPv6 no se
+    manda nada y el OT ve la IP del puente."""
+    try:
+        addr = ipaddress.ip_address(ip.strip())
+    except ValueError:
+        return b""
+    if addr.version == 6 and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    if addr.version != 4:
+        return b""
+    return struct.pack("<HH", 10, 0xFFFE) + b"R76P" + addr.packed
+
+
 def _frame(opcode: int, payload: bytes = b"") -> bytes:
     n = len(payload)
     if n < 126:
@@ -143,6 +160,9 @@ def handle(handler, ip: str) -> None:
     try:
         try:
             ot = socket.create_connection((OT_HOST, OT_PORT), timeout=5)
+            header = proxy_header(ip)
+            if header:
+                ot.sendall(header)
         except OSError as exc:
             handler.send_error(502, "Game server unavailable")
             log.warning("ws sin OT ip=%s err=%s", ip, exc)

@@ -26,6 +26,7 @@
 #include <fstream>
 #include <sstream>
 #include <ctime>
+#include <arpa/inet.h>
 
 #include "otsystem.h"
 #include "networkmessage.h"
@@ -154,14 +155,23 @@ bool passwordTest(std::string &plain, std::string &hash)
 
 }
 
-bool isclientBanished(SOCKET s)
+// IP del cliente: la que mandó el puente del cliente web (forwardedIp) o la del socket. 0 si no se sabe.
+static unsigned long clientIpOf(SOCKET s, unsigned long forwardedIp)
 {
+	if (forwardedIp)
+		return forwardedIp;
 	sockaddr_in sain;
 	socklen_t salen = sizeof(sockaddr_in);
-
 	if (getpeername(s, (sockaddr*)&sain, &salen) == 0)
+		return *(unsigned long*)&sain.sin_addr;
+	return 0;
+}
+
+bool isclientBanished(SOCKET s, unsigned long forwardedIp = 0)
+{
+	const unsigned long clientip = clientIpOf(s, forwardedIp);
+	if (clientip)
 	{
-		unsigned long clientip = *(unsigned long*)&sain.sin_addr;
 
 		for (size_t i = 0; i < bannedIPs.size(); ++i) {
       if ((bannedIPs[i].first & bannedIPs[i].second) == (clientip & bannedIPs[i].second))
@@ -170,6 +180,46 @@ bool isclientBanished(SOCKET s)
 	}
 
 	return false;
+}
+
+// Cliente web (docs/CLIENTE_WEB.md): web/ws_bridge.py abre la conexión con un paquete
+// [u16 0xFFFE]["R76P"][4 bytes IPv4 en orden de red] y después pasa los bytes del navegador tal cual.
+// Solo se cree si la conexión viene de la propia máquina (127.x o la red de Docker 172.16-31.x):
+// desde afuera cualquiera podría inventarse una IP.
+static const unsigned short PROXY_HEADER_PROTID = 0xFFFE;
+
+static bool isTrustedProxyPeer(SOCKET s)
+{
+	sockaddr_in sain;
+	socklen_t salen = sizeof(sockaddr_in);
+	if (getpeername(s, (sockaddr*)&sain, &salen) != 0)
+		return false;
+	const unsigned char* b = (const unsigned char*)&sain.sin_addr;
+	return b[0] == 127 || (b[0] == 172 && (b[1] & 0xF0) == 16);
+}
+
+static std::string ipToString(unsigned long ip)
+{
+	char buf[INET_ADDRSTRLEN];
+	in_addr a;
+	a.s_addr = ip;
+	if (inet_ntop(AF_INET, &a, buf, sizeof(buf)))
+		return buf;
+	return "?";
+}
+
+// Lee el resto del paquete del puente (ya se leyó el protId). Devuelve la IP o 0 si no vale.
+static unsigned long readProxyHeader(NetworkMessage& msg, SOCKET s)
+{
+	const unsigned char m0 = msg.GetByte(), m1 = msg.GetByte(), m2 = msg.GetByte(), m3 = msg.GetByte();
+	const unsigned long ip = msg.GetU32();   // bytes en orden de red = sin_addr.s_addr
+	if (m0 != 'R' || m1 != '7' || m2 != '6' || m3 != 'P' || ip == 0)
+		return 0;
+	if (!isTrustedProxyPeer(s)) {
+		socketDebugLog("proxy header ignored: untrusted peer " + socketPeerIp(s));
+		return 0;
+	}
+	return ip;
 }
 
 std::string MakeRejectMessage(int place)
@@ -198,7 +248,7 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 	SOCKET s = *sockptr;
 	delete sockptr;
 
-	const std::string peerIp = socketPeerIp(s);
+	std::string peerIp = socketPeerIp(s);
 	// Desde el propio host casi todo son consultas de estado (healthcheck): callado hasta saber qué es.
 	socketDebugSetQuiet(peerIp == "127.0.0.1");
 	socketDebugLog("accept " + socketDescribeState(s) + " peer=" + peerIp);
@@ -206,9 +256,20 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 	setSocketHandshakeRecvTimeout(s);
 
 	NetworkMessage msg;
-	if (msg.ReadFromSocket(s))
+	unsigned long forwardedIp = 0;
+	bool gotPacket = msg.ReadFromSocket(s);
+	unsigned short protId = gotPacket ? msg.GetU16() : 0;
+	if (gotPacket && protId == PROXY_HEADER_PROTID) {
+		forwardedIp = readProxyHeader(msg, s);
+		if (forwardedIp) {
+			socketDebugLog("web client: real ip " + ipToString(forwardedIp) + " via " + peerIp);
+			peerIp = ipToString(forwardedIp);
+		}
+		gotPacket = msg.ReadFromSocket(s);
+		protId = gotPacket ? msg.GetU16() : 0;
+	}
+	if (gotPacket)
 	{
-		unsigned short protId = msg.GetU16();
 		if (protId != 0xFFFF)
 			socketDebugSetQuiet(false);
 
@@ -233,7 +294,7 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 
 			msg.Reset();
 
-			if(isclientBanished(s)) {
+			if(isclientBanished(s, forwardedIp)) {
 				msg.AddByte(0x0A);
 				msg.AddString("Your IP is banished!");
 				loginLog("charlist_fail", accnumber, "", peerIp, "ip_banished");
@@ -293,7 +354,7 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 				msg.WriteToSocket(s);
 				loginLog("game_fail", accnumber, name, peerIp, "bad_version", (long)version);
 			}
-			else if(isclientBanished(s)){
+			else if(isclientBanished(s, forwardedIp)){
 				msg.Reset();
 				msg.AddByte(0x14);
 				msg.AddString("Your IP is banished!");
@@ -319,6 +380,7 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 							player->client->reinitializeProtocol();
 							setSocketGameRecvBlocking(s);
 							player->client->s = s;
+							player->client->setForwardedIp(forwardedIp);
 							socketDebugLog("reattach player=" + name + " " + socketDescribeState(s));
 							loginLog("game_reattach", accnumber, name, peerIp);
 							playlogLogin(player, accnumber);   // PRIMEROS_PASOS.md
@@ -347,6 +409,7 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 					if(s){
 						Protocol76* protocol;
 						protocol = new Protocol76(s);
+						protocol->setForwardedIp(forwardedIp);
 						player = new Player(name, protocol);
 						player->useThing();
 						player->setID();

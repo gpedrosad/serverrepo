@@ -35,11 +35,8 @@ año; el JS va con `Cache-Control: no-cache`.
 - Caddy ya pasa WebSockets: `retro76.cl → 127.0.0.1:8080` sin cambios en el Caddyfile.
 - Revisa el `Origin` (mismo host o `retro76.cl`). Límites: 4 conexiones a la vez y 40 nuevas por minuto por IP,
   300 en total, frames de hasta 64 KB.
-- **El OT ve a todos los jugadores web con la IP del propio servidor** (el puerto publicado de Docker).
-  Consecuencias: un ban por IP a un jugador web banea a todos los web, y `loginlog` / métricas por IP los
-  juntan. Para cruzar datos, el puente anota la IP real con la cuenta y el personaje en el log `ws`
-  (`ws abre ip=… game acc=… char='…'`). Si hace falta, el arreglo es que el OT acepte la IP que le pase el
-  puente (cambio de C++ en `otserv.cpp`, no hecho).
+- **IP real** (desde el 28 nov 2026, ver [abajo](#ip-real)): el OT ve a cada jugador web con su IP, no con la
+  del puente. El log `ws` además anota IP, cuenta y personaje (`ws abre ip=… game acc=… char='…'`).
 - La entrada usa la cuenta y la contraseña igual que el cliente de PC; el formulario deja que el navegador
   guarde la contraseña. La página solo recuerda el número de cuenta y el último personaje (`localStorage`).
 
@@ -61,6 +58,30 @@ año; el JS va con `Cache-Control: no-cache`.
   (sacados del favicon, escalados sin suavizar) y `sw.js` mínimo **sin handler de fetch** (el juego es online; un
   handler de fetch rompió iOS en otros clientes). En Android / Chrome aparece "Instalar como app" en la entrada;
   en iPhone, el texto de cómo agregarlo desde Compartir.
+
+## IP real
+
+Sin esto el OT veía a todos los jugadores web con la IP de la red de Docker (`172.18.0.1`): un ban por IP a uno
+baneaba a todos los web, y `lastip`, el log de entradas y las métricas por IP los juntaban.
+
+- `web/ws_bridge.py` (`proxy_header`), al conectar al OT y antes de los bytes del navegador, manda
+  `[u16 10][u16 0xFFFE]["R76P"][IPv4 en orden de red]`. La IP es la de `client_ip()` de `web/server.py` (detrás de
+  Caddy, `X-Real-IP` / `X-Forwarded-For`, que solo se creen si la conexión es local). Con IPv6 no se manda nada
+  y el OT ve la IP del puente.
+- `otserv.cpp` (`ConnectionHandler`, `readProxyHeader`): si el primer paquete es ese, **y la conexión viene de
+  la propia máquina** (`127.x` o `172.16-31.x`, la red de Docker), toma la IP y lee el paquete siguiente como
+  siempre. Desde afuera no se cree (`proxy header ignored: untrusted peer` en el log de sockets): las
+  conexiones de afuera llegan con su IP real por el NAT de Docker, nunca como `172.x`.
+- Con esa IP: `isclientBanished` (bans por IP), `Protocol::getIP()` (→ `lastip`, que usa `/b`), el log de
+  entradas (`data/logs/logins-*.jsonl`) y el log de sockets (`web client: real ip … via 172.18.0.1`).
+- El cliente de PC y el pedido de estado no cambian (no mandan el paquete).
+- Prueba: `scripts/ot/test-web-real-ip.py` en un server de prueba con bots y una web de prueba con el puente
+  (pasos en [Probarlo](#probarlo-sin-tocar-el-server-donde-se-juega)), corrido en el VPS. Resultado del
+  28 nov 2026: un jugador web desde `200.1.2.3` entra; `/b` lo banea por IP; desde `200.1.2.3` queda afuera
+  ("Your IP is banished!") y otro de la misma cuenta desde `200.9.9.9` entra igual. Antes del cambio, los dos
+  habrían quedado baneados.
+- **Orden del deploy:** primero el binario del OT y después `retro76-web`. Un OT viejo no entiende el paquete
+  `0xFFFE` y cortaría a los jugadores web.
 
 ## Controles
 

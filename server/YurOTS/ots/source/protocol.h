@@ -38,6 +38,8 @@ public:
 
 	void setPlayer(Player* p);
 	unsigned long getIP() const;
+	// IP real que manda el puente del cliente web (docs/CLIENTE_WEB.md); 0 = la del socket.
+	void setForwardedIp(unsigned long ip) { forwardedIp = ip; }
 	void disconnectConnection();
 
 	virtual bool CanSee(int x, int y, int z) const = 0;
@@ -165,6 +167,7 @@ protected:
 	Player *player;
 	SOCKET s;
 	SOCKET sendFailSocket;	// ultimo socket con un "Player send disconnect" ya escrito en el log
+	unsigned long forwardedIp;	// ver setForwardedIp
 	friend OTSYS_THREAD_RETURN ConnectionHandler(void *dat);
 };
 

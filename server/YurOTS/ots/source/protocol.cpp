@@ -38,6 +38,7 @@ Protocol::Protocol()
 	game = NULL;
 	pendingLogout = false;
 	sendFailSocket = 0;
+	forwardedIp = 0;
 }
 
 
@@ -54,6 +55,9 @@ Protocol::~Protocol()
 
 unsigned long Protocol::getIP() const
 {
+	if (forwardedIp)
+		return forwardedIp;
+
 	sockaddr_in sain;
 	socklen_t salen = sizeof(sockaddr_in);
 	if (getpeername(s, (sockaddr*)&sain, &salen) == 0)
