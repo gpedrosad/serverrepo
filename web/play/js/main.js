@@ -380,7 +380,12 @@ class App {
   scheduleReconnect() {
     const r = this.reconnect;
     if (!r) return;
-    if (Date.now() - r.since > RECONNECT_MAX_MS) { this.giveUpReconnect(t("connLost")); return; }
+    if (Date.now() - r.since > RECONNECT_MAX_MS) {
+      // con la pestaña oculta (celular en otra app) no se rinde: espera y reintenta al volver (retryNow)
+      if (document.hidden) { r.idle = true; return; }
+      this.giveUpReconnect(t("connLost"));
+      return;
+    }
     const delay = RECONNECT_DELAYS[Math.min(r.tries, RECONNECT_DELAYS.length - 1)] * 1000;
     r.tries++;
     clearTimeout(r.timer);
@@ -391,6 +396,7 @@ class App {
     const r = this.reconnect;
     if (!r || this.entering) return;
     clearTimeout(r.timer);
+    if (r.idle) { r.idle = false; r.since = Date.now(); r.tries = 0; }
     this.enterSelected({ silent: true });
   }
 

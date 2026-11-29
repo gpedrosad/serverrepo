@@ -77,14 +77,20 @@ Objetivo: que nadie tenga que loguearse y que un corte (celular bloqueado, wifi,
   actual, `change_password` en `web/data.py`; los intentos fallidos cuentan en los límites por IP).
 - **Reconexión automática** (`startReconnect` en `main.js`): si se corta sin que el servidor diga por qué, muestra
   "Se cortó la conexión. Volviendo a entrar…" y reintenta (1, 2, 3, 5, 8, 10 y cada 15 s, hasta ~4 min; al volver a
-  la pestaña o al volver la red, al toque). Mantiene el chat. Si el servidor manda un mensaje (ban, etc.) o el
+  la pestaña o al volver la red, al toque). Con la pestaña oculta no se rinde: pasados los ~4 min espera y vuelve a
+  intentar apenas se vuelve a la pestaña. Mantiene el chat. Si el servidor manda un mensaje (ban, etc.) o el
   personaje murió, no reintenta. Cubre también los reinicios del servidor.
 - **Pantalla prendida** (Screen Wake Lock, `updateWake` en `ui.js`): mientras se juega el celular no apaga la
   pantalla (si la apaga, el navegador corta). Más → "Pantalla prendida: sí/no".
-- **Gracia al cortarse** (servidor, `Protocol76::ReceiveLoop`): si la conexión se corta **en zona protegida**, el
-  personaje sigue online hasta `disconnectgrace` minutos (config.lua; 15 si no está; 0 la apaga) y, si vuelve a
-  entrar, retoma la misma sesión (el "reattach" que ya existía para los que se cortaban peleando). Afuera de zona
-  protegida, como siempre: sale enseguida salvo que esté peleando. Log de sockets: `disconnect grace start`.
+- **Gracia al cortarse** (servidor, `Protocol76::ReceiveLoop`): si la conexión se corta, el personaje sigue online
+  hasta `disconnectgrace` minutos (config.lua; 15 si no está; 0 la apaga) y, si vuelve a entrar, retoma la misma
+  sesión (el "reattach" que ya existía para los que se cortaban peleando). Vale **en cualquier lugar para quien juega
+  desde el navegador** (entró por el puente: `forwardedIp != 0`) y **solo en zona protegida para el cliente de PC**
+  (que fuera de zona protegida sale enseguida salvo que esté peleando, como siempre). Motivo: en el celular el
+  navegador corta la conexión apenas se cambia de pestaña o de app (congela la página; desde JS no se puede evitar),
+  así que la única forma de "no perder la conexión" es que el personaje espere en el servidor. Riesgo aceptado (28
+  nov 2026): si se va mucho rato en una zona de caza, los monstruos lo pueden matar. Log de sockets:
+  `disconnect grace start player=X web`.
 - **No hay expulsión por inactividad:** `kicktime = 15` está en config.lua pero el código no lo usa. Con el juego
   abierto (y la pantalla prendida) se puede quedar todo lo que quiera.
 
