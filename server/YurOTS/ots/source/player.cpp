@@ -1742,6 +1742,11 @@ void Player::sendPing(){
 	}
 }
 
+void Player::checkCast(){
+	if(client)
+		client->checkCast();
+}
+
 void Player::receivePing(){
 	if(npings > 0)
 		npings--;

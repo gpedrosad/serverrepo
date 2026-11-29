@@ -171,6 +171,28 @@ bool NetworkMessage::ReadFromSocket(SOCKET socket)
 }
 
 
+// Sin reintentos ni esperas: si el socket se llena, false (el que lee no da abasto y se corta).
+bool NetworkMessage::WriteToSocketNoWait(SOCKET socket)
+{
+	if (m_MsgSize == 0)
+		return true;
+	m_MsgBuf[0] = (unsigned char)(m_MsgSize);
+	m_MsgBuf[1] = (unsigned char)(m_MsgSize >> 8);
+	const int total = m_MsgSize + 2;
+	int sent = 0;
+	while (sent < total) {
+		const int b = send(socket, (char*)m_MsgBuf + sent, total - sent, MSG_DONTWAIT | MSG_NOSIGNAL);
+		if (b > 0) {
+			sent += b;
+			continue;
+		}
+		if (b < 0 && errno == EINTR)
+			continue;
+		return false;
+	}
+	return true;
+}
+
 bool NetworkMessage::WriteToSocket(SOCKET socket)
 {
 	if (m_MsgSize == 0)

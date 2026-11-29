@@ -311,6 +311,7 @@ public:
 	// Red SPEAK_BROADCAST as "Server" (same visual as GM /B).
 	void sendServerBroadcast(const char* message) const;
 	void sendPing();
+	void checkCast();   // transmision en vivo (cast.h)
 	void sendCloseContainer(unsigned char containerid);
 	void sendContainer(unsigned char index, Container *container);
 	void sendTextWindow(Item* item,const unsigned short maxlen, const bool canWrite);

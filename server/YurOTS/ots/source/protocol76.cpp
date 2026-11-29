@@ -49,6 +49,7 @@
 #include "ioplayer.h"
 #include "commands.h"
 #include "sponsor.h"
+#include "cast.h"
 
 extern LuaScript g_config;
 extern Actions actions;
@@ -68,6 +69,7 @@ Protocol76::Protocol76(SOCKET s)
 	OTSYS_THREAD_LOCKVARINIT(bufferLock);
 	windowTextID = 0;
 	readItem = NULL;
+	castActive = false;
 	this->s = s;
 }
 
@@ -159,6 +161,8 @@ void Protocol76::ReceiveLoop()
 			OTSYS_THREAD_UNLOCK(game->gameLock, "Protocol76::ReceiveLoop()")
 		}
 	}while(s != 0 && player->isRemoved == false);
+	if(player)
+		Cast::drop(player->getID());   // salió del juego: termina la transmisión
 }
 
 bool Protocol76::playerInProtectionZone() const
@@ -617,7 +621,7 @@ void Protocol76::sendOpenPriv(const std::string &receiver){
 	NetworkMessage newmsg;
 	newmsg.AddByte(0xAD);
 	newmsg.AddString(receiver);
-	WriteBuffer(newmsg);
+	WriteBuffer(newmsg, false);
 }
 
 void Protocol76::parseCancelMove(NetworkMessage &msg)
@@ -868,7 +872,7 @@ void Protocol76::parseRequestOutfit(NetworkMessage &msg)
 		msg.AddByte(player->isPremium()? PLAYER_MALE_7 : PLAYER_MALE_4);
 	}
 
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendSetOutfit(const Creature* creature) {
@@ -906,26 +910,28 @@ void Protocol76::sendSetOutfit(const Creature* creature) {
 void Protocol76::sendInventory(unsigned char sl_id){
 	NetworkMessage msg;
 	AddPlayerInventoryItem(msg,player,sl_id);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendStats(){
 	NetworkMessage msg;
 	AddPlayerStats(msg,player);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendTextMessage(MessageClasses mclass, const char* message){
 	NetworkMessage msg;
 	AddTextMessage(msg,mclass, message);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendTextMessage(MessageClasses mclass, const char* message,const Position &pos, unsigned char type){
 	NetworkMessage msg;
 	AddMagicEffect(msg,pos,type);
-	AddTextMessage(msg,mclass, message);
-	WriteBuffer(msg);
+	WriteBuffer(msg);                 // el efecto se ve en la pantalla (también en vivo)
+	NetworkMessage text;
+	AddTextMessage(text,mclass, message);
+	WriteBuffer(text, false);
 }
 
 void Protocol76::sendChannelsDialog(){
@@ -947,7 +953,7 @@ void Protocol76::sendChannelsDialog(){
 		newmsg.AddU16(channel->getId());
 		newmsg.AddString(channel->getName());
 	}
-	WriteBuffer(newmsg);
+	WriteBuffer(newmsg, false);
 }
 
 void Protocol76::sendChannel(unsigned short channelId, std::string channelName){
@@ -957,14 +963,14 @@ void Protocol76::sendChannel(unsigned short channelId, std::string channelName){
 	newmsg.AddU16(channelId);
 	newmsg.AddString(channelName);
 
-	WriteBuffer(newmsg);
+	WriteBuffer(newmsg, false);
 }
 
 void Protocol76::sendIcons(int icons){
 	NetworkMessage newmsg;
 	newmsg.AddByte(0xA2);
 	newmsg.AddByte(icons);
-	WriteBuffer(newmsg);
+	WriteBuffer(newmsg, false);
 }
 
 void Protocol76::parseSetOutfit(NetworkMessage &msg)
@@ -1040,7 +1046,7 @@ void Protocol76::sendContainer(unsigned char index, Container *container)
 	for (cit = container->getItems(); cit != container->getEnd(); ++cit) {
 		msg.AddItem(*cit);
 	}
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendTradeItemRequest(const Player* player, const Item* item, bool ack)
@@ -1092,7 +1098,7 @@ void Protocol76::sendTradeItemRequest(const Player* player, const Item* item, bo
 		msg.AddItem(item);
 	}
 
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendCloseTrade()
@@ -1100,7 +1106,7 @@ void Protocol76::sendCloseTrade()
 	NetworkMessage msg;
 	msg.AddByte(0x7F);
 
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendCloseContainer(unsigned char containerid)
@@ -1109,7 +1115,7 @@ void Protocol76::sendCloseContainer(unsigned char containerid)
 
 	msg.AddByte(0x6F);
 	msg.AddByte(containerid);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::parseUseItem(NetworkMessage &msg)
@@ -1548,7 +1554,7 @@ bool Protocol76::CanSee(const Creature *c) const
 
 void Protocol76::sendNetworkMessage(NetworkMessage *msg)
 {
-	WriteBuffer(*msg);
+	WriteBuffer(*msg, false);
 }
 
 void Protocol76::AddTileUpdated(NetworkMessage &msg, const Position &pos)
@@ -2244,34 +2250,37 @@ void Protocol76::sendServerBroadcast(const std::string &text)
 	msg.AddString("Server");
 	msg.AddByte(SPEAK_BROADCAST);
 	msg.AddString(text);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendCreatureSay(const Creature *creature, SpeakClasses type, const std::string &text)
 {
 	NetworkMessage msg;
 	AddCreatureSpeak(msg,creature, type, text, 0);
-	WriteBuffer(msg);
+	// En vivo solo lo que se ve en la pantalla (lo que se dice en voz alta); privados y avisos no.
+	const bool onScreen = type == SPEAK_SAY || type == SPEAK_WHISPER || type == SPEAK_YELL ||
+	                      type == SPEAK_MONSTER1 || type == SPEAK_MONSTER2;
+	WriteBuffer(msg, onScreen);
 }
 
 void Protocol76::sendToChannel(const Creature * creature, SpeakClasses type, const std::string &text, unsigned short channelId){
 	NetworkMessage msg;
 	AddCreatureSpeak(msg,creature, type, text, channelId);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendCancel(const char *msg)
 {
 	NetworkMessage netmsg;
 	AddTextMessage(netmsg,MSG_SMALLINFO, msg);
-	WriteBuffer(netmsg);
+	WriteBuffer(netmsg, false);
 }
 
 void Protocol76::sendCancelAttacking()
 {
 	NetworkMessage netmsg;
 	netmsg.AddByte(0xa3);
-	WriteBuffer(netmsg);
+	WriteBuffer(netmsg, false);
 }
 
 void Protocol76::sendChangeSpeed(const Creature *creature)
@@ -2289,7 +2298,7 @@ void Protocol76::sendCancelWalk()
 	NetworkMessage netmsg;
 	netmsg.AddByte(0xB5);
 	netmsg.AddByte(player->getDirection()); // direction
-	WriteBuffer(netmsg);
+	WriteBuffer(netmsg, false);
 }
 
 void Protocol76::sendThingDisappear(const Thing *thing, unsigned char stackPos, bool tele)
@@ -2423,7 +2432,7 @@ void Protocol76::sendThingAppear(const Thing *thing){
 						msgs.AddByte(0x01);
 					else
 						msgs.AddByte(0x02);
-					WriteBuffer(msgs);
+					WriteBuffer(msgs, false);
 				}
 			}
 
@@ -2495,7 +2504,7 @@ void Protocol76::sendSkills()
 {
 	NetworkMessage msg;
 	AddPlayerSkills(msg,player);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendPing()
@@ -2548,7 +2557,7 @@ void Protocol76::sendItemAddContainer(const Container *container, const Item *it
 	unsigned char cid = player->getContainerID(container);
 	if(cid != 0xFF){
 		AddItemContainer(msg,cid,item);
-		WriteBuffer(msg);
+		WriteBuffer(msg, false);
 	}
 }
 
@@ -2557,7 +2566,7 @@ void Protocol76::sendItemRemoveContainer(const Container *container, const unsig
 	unsigned char cid = player->getContainerID(container);
 	if(cid != 0xFF){
 		RemoveItemContainer(msg,cid,slot);
-		WriteBuffer(msg);
+		WriteBuffer(msg, false);
 	}
 }
 
@@ -2566,7 +2575,7 @@ void Protocol76::sendItemUpdateContainer(const Container *container, const Item*
 	unsigned char cid = player->getContainerID(container);
 	if(cid != 0xFF){
 		TransformItemContainer(msg,cid,slot,item);
-		WriteBuffer(msg);
+		WriteBuffer(msg, false);
 	}
 }
 
@@ -2594,7 +2603,7 @@ void Protocol76::sendTextWindow(Item* item,const unsigned short maxlen, const bo
 	}
 	msg.AddString("unknown");
 
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendVIPLogIn(unsigned long guid)
@@ -2602,7 +2611,7 @@ void Protocol76::sendVIPLogIn(unsigned long guid)
 	NetworkMessage msg;
 	msg.AddByte(0xD3);
 	msg.AddU32(guid);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendVIPLogOut(unsigned long guid)
@@ -2610,7 +2619,7 @@ void Protocol76::sendVIPLogOut(unsigned long guid)
 	NetworkMessage msg;
 	msg.AddByte(0xD4);
 	msg.AddU32(guid);
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 void Protocol76::sendVIP(unsigned long guid, const std::string &name, bool isOnline)
@@ -2622,7 +2631,7 @@ void Protocol76::sendVIP(unsigned long guid, const std::string &name, bool isOnl
 	msg.AddString(name);
 	msg.AddByte(isOnline == true ? 1 : 0);
 
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
 }
 
 ////////////// Add common messages
@@ -2906,6 +2915,12 @@ void Protocol76::RemoveItemContainer(NetworkMessage &msg,unsigned char cid,unsig
 
 void Protocol76::flushOutputBuffer(){
 	OTSYS_THREAD_LOCK_CLASS lockClass(bufferLock, "Protocol76::flushOutputBuffer()");
+	// Transmisión en vivo (cast.h): sigue aunque el jugador esté cortado (gracia).
+	if(castActive && CastBuffer.getMessageLength() > 0 && player){
+		if(!Cast::send(player->getID(), CastBuffer))
+			castActive = false;
+	}
+	CastBuffer.Reset();
 	//force writetosocket
 	bool ok = true;
 	if(s)
@@ -2926,17 +2941,69 @@ void Protocol76::flushOutputBuffer(){
 	return;
 }
 
-void Protocol76::WriteBuffer(NetworkMessage &add){
+void Protocol76::WriteBuffer(NetworkMessage &add, bool toCast){
 
 	game->addPlayerBuffer(player);
 
 	OTSYS_THREAD_LOCK(bufferLock, "Protocol76::WriteBuffer")
-		if(OutputBuffer.getMessageLength() + add.getMessageLength() >= NETWORKMESSAGE_MAXSIZE - 16){
+		if(OutputBuffer.getMessageLength() + add.getMessageLength() >= NETWORKMESSAGE_MAXSIZE - 16 ||
+		   CastBuffer.getMessageLength() + add.getMessageLength() >= NETWORKMESSAGE_MAXSIZE - 16){
 			this->flushOutputBuffer();
 		}
 		OutputBuffer.JoinMessages(add);
+		if(castActive && toCast)
+			CastBuffer.JoinMessages(add);
 		OTSYS_THREAD_UNLOCK(bufferLock, "Protocol76::WriteBuffer")
 			return;
+}
+
+// Transmisión en vivo (cast.h). Desde el juego (Game::checkCreature, con gameLock): se fija si la web está
+// mirando y, si pidió una foto, la arma acá (el mapa solo se puede leer con gameLock; el envío no lo tiene).
+void Protocol76::checkCast()
+{
+	if(!player)
+		return;
+	bool wantSnapshot = false;
+	const bool active = Cast::poll(player->getID(), wantSnapshot) && Cast::allowed(player);
+	OTSYS_THREAD_LOCK_CLASS lockClass(bufferLock, "Protocol76::checkCast()");
+	if(!active){
+		castActive = false;
+		CastBuffer.Reset();
+		return;
+	}
+	castActive = true;
+	if(wantSnapshot){
+		// La foto reemplaza lo que estaba por mandarse: ya incluye todo eso. Va sola en su paquete, con la marca
+		// 0xFF 'S' al principio, para que la web sepa desde dónde puede empezar a mirar alguien nuevo.
+		CastBuffer.Reset();
+		NetworkMessage snap;
+		snap.AddByte(0xFF);
+		snap.AddByte('S');
+		addCastSnapshot(snap);
+		Cast::send(player->getID(), snap);
+		castActive = Cast::poll(player->getID(), wantSnapshot);
+	}
+}
+
+// Solo la pantalla: quién es (para centrar la cámara), el mapa con las criaturas y la luz. Sin stats, skills
+// ni inventario. Las criaturas van completas (con nombre): se arma con la lista de conocidas vacía y después
+// se deja la del jugador como estaba.
+void Protocol76::addCastSnapshot(NetworkMessage &msg)
+{
+	std::list<unsigned long> saved;
+	saved.swap(knownPlayers);
+	msg.AddByte(0x0A);
+	msg.AddU32(player->getID());
+	msg.AddByte(0x32);
+	msg.AddByte(0x00);
+	msg.AddByte(0x00);
+	msg.AddByte(0x64);
+	msg.AddPosition(player->pos);
+	GetMapDescription(player->pos.x-8, player->pos.y-6, player->pos.z, 18, 14, msg, player);
+	msg.AddByte(0x82);
+	msg.AddByte(game->getLightLevel());
+	msg.AddByte(0xD7);
+	knownPlayers.swap(saved);
 }
 
 void Protocol76::sendWorldLightLevel(unsigned char lightlevel, unsigned char color)
@@ -3040,13 +3107,13 @@ void Protocol76::sendPartyIcons(const Player *playa, int icontype, bool skull, b
   msg.AddByte(0x91);
   msg.AddU32(playa->getID());
   msg.AddByte(icontype);
-  WriteBuffer(msg);
+  WriteBuffer(msg, false);
   msg.Reset();
   if(skull || removeskull){
 	msg.AddByte(0x90);
 	msg.AddU32(playa->getID());
 	msg.AddByte(getDisplayedSkull(playa));
-	WriteBuffer(msg);
+	WriteBuffer(msg, false);
   }
 }
 

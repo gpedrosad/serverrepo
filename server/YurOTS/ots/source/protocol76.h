@@ -44,13 +44,18 @@ public:
 		int* placeInQueue = NULL
 		);
 	void ReceiveLoop();  
-	void WriteBuffer(NetworkMessage &add);
+	// toCast = false: no va a la transmisión en vivo (cast.h): solo va lo que se ve en la pantalla.
+	void WriteBuffer(NetworkMessage &add, bool toCast = true);
 	virtual void reinitializeProtocol();
+	virtual void checkCast();
 	
 private:
 	bool playerInProtectionZone() const;   // gracia al cortarse (ReceiveLoop)
 	// the socket the player is on...
 	NetworkMessage OutputBuffer;
+	NetworkMessage CastBuffer;   // copia para la transmisión en vivo (con bufferLock)
+	bool castActive;
+	void addCastSnapshot(NetworkMessage &msg);
 	std::list<unsigned long> knownPlayers;
 	void checkCreatureAsKnown(unsigned long id, bool &known, unsigned long &removedKnown);
 	

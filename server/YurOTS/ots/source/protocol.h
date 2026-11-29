@@ -138,6 +138,7 @@ public:
 
 	virtual void sleepTillMove();
 	virtual void flushOutputBuffer() = 0;
+	virtual void checkCast() {}   // transmisión en vivo (cast.h): se llama ~1 vez por segundo desde el juego
 	virtual void logout() = 0;
 
 	virtual void AddTextMessage(NetworkMessage &msg,MessageClasses mclass, const char* message) = 0;

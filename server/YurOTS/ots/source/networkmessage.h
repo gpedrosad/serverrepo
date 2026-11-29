@@ -51,6 +51,7 @@ public:
   // socket functions
   bool ReadFromSocket(SOCKET socket);
   bool WriteToSocket(SOCKET socket);
+  bool WriteToSocketNoWait(SOCKET socket);   // un intento sin esperar (transmisión en vivo, cast.cpp)
   const char* getLastReadFailReason() const { return m_LastReadFailReason; }
   int getLastReadErrno() const { return m_LastReadErrno; }
 

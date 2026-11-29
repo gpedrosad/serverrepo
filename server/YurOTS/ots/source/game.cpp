@@ -5141,6 +5141,7 @@ void Game::checkCreature(unsigned long id)
 			}
 
 			player->sendPing();
+			player->checkCast();   // transmision en vivo (cast.h)
 
 			if(player->inFightTicks >= 1000) {
 				player->inFightTicks -= thinkTicks;

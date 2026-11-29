@@ -57,6 +57,7 @@
 #include "readables.h"
 #include "private_trainers.h"
 #include "sponsor.h"
+#include "cast.h"
 #include "aac.h"
 
 	#include <fcntl.h>
@@ -527,6 +528,12 @@ OTSYS_THREAD_RETURN ConnectionHandler(void *dat)
 			Status* status = Status::instance();
 			status->getInfo(msg);
 			msg.WriteToSocket(s);
+		}
+		// Transmisión en vivo para la web (cast.h, docs/CLIENTE_WEB.md#en-vivo): el hilo queda con la conexión
+		// hasta que la web corta o el jugador sale; Cast::serve cierra el socket.
+		else if (protId == Cast::PROTID) {
+			Cast::serve(msg, s, isTrustedProxyPeer(s));
+			s = 0;
 		}
 		else if (protId == 0xFFAC) 
 		{
