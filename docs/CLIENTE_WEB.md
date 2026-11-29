@@ -78,7 +78,12 @@ Objetivo: que nadie tenga que loguearse y que un corte (celular bloqueado, wifi,
 - **Reconexión automática** (`startReconnect` en `main.js`): si se corta sin que el servidor diga por qué, muestra
   "Se cortó la conexión. Volviendo a entrar…" y reintenta (1, 2, 3, 5, 8, 10 y cada 15 s, hasta ~4 min; al volver a
   la pestaña o al volver la red, al toque). Con la pestaña oculta no se rinde: pasados los ~4 min espera y vuelve a
-  intentar apenas se vuelve a la pestaña. Mantiene el chat. Si el servidor manda un mensaje (ban, etc.) o el
+  intentar apenas se vuelve a la pestaña. Mantiene el chat. El aviso solo aparece si tarda más de 2,5 s: al volver
+  de otra pestaña o app el personaje sigue online (gracia, abajo) y entra en ~1 s sin que se note.
+- **Conexión colgada** (`connectionLooksDead` / `dropDeadConnection` en `main.js`): el servidor manda un ping cada
+  5 s, así que si no llega nada en 12 s (o en 7 s al volver a la pestaña) la conexión está muerta aunque el
+  WebSocket diga que sigue abierto. Pasa en el celular: el navegador congela la pestaña oculta y al volver el socket
+  quedó colgado; el aviso de cierre del navegador llega mucho después. El cliente la cierra y vuelve a entrar. Si el servidor manda un mensaje (ban, etc.) o el
   personaje murió, no reintenta. Cubre también los reinicios del servidor.
 - **Pantalla prendida** (Screen Wake Lock, `updateWake` en `ui.js`): mientras se juega el celular no apaga la
   pantalla (si la apaga, el navegador corta). Más → "Pantalla prendida: sí/no".

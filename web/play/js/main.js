@@ -102,6 +102,11 @@ function forgetSession() { try { localStorage.removeItem(SESSION_KEY); } catch (
 
 const RECONNECT_DELAYS = [1, 2, 3, 5, 8, 10, 15];      // segundos; el último se repite
 const RECONNECT_MAX_MS = 4 * 60 * 1000;                // ~4 min: alcanza para un reinicio del servidor
+// El server manda un ping cada 5 s: sin nada en DEAD_MS la conexión está muerta aunque el WebSocket siga "abierto"
+// (celular que vuelve de otra app: el socket quedó colgado y el aviso de cierre llega mucho después).
+const DEAD_MS = 12000;
+const DEAD_ON_RETURN_MS = 7000;
+const OVERLAY_DELAY_MS = 2500;                         // una reconexión rápida no muestra el aviso
 
 // Nombres sugeridos para "jugar sin cuenta" (3-20 letras, como pide web/data.py)
 const NAME_A = ["Ar", "Bel", "Cor", "Dra", "El", "Fen", "Gal", "Har", "Is", "Jor", "Kae", "Lor", "Mor", "Nar", "Or",
@@ -147,8 +152,13 @@ class App {
     const loop = (now) => { this.ui.frame(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && this.reconnect) this.retryNow();
+      if (document.hidden) return;
+      if (this.reconnect) this.retryNow();
+      else if (this.connectionLooksDead(DEAD_ON_RETURN_MS)) this.dropDeadConnection();
     });
+    setInterval(() => {
+      if (!document.hidden && this.connectionLooksDead(DEAD_MS)) this.dropDeadConnection();
+    }, 1000);
     window.addEventListener("online", () => { if (this.reconnect) this.retryNow(); });
     const saved = loadSession();
     let knownAccount = null;
@@ -342,10 +352,11 @@ class App {
     this.serverMessage = null;
     try {
       const conn = await openGame(s.account, s.password, s.name, {
-        onPacket: (d) => this.game.onPacket(d),
+        onPacket: (d) => { this.lastPacketAt = Date.now(); this.game.onPacket(d); },
         onClose: () => this.onClosed(),
       });
       this.game.conn = conn;
+      this.lastPacketAt = Date.now();
     } catch (e) {
       this.entering = false;
       if (this.reconnect) { this.scheduleReconnect(); return; }
@@ -373,8 +384,24 @@ class App {
   startReconnect() {
     this.reconnect = { since: Date.now(), tries: 0, timer: null };
     $("reconnect-text").textContent = t("reconnecting");
-    $("reconnect").classList.remove("hidden");
+    // al volver de otra pestaña o app suele entrar en ~1 s (el personaje sigue online, gracia del servidor):
+    // el aviso solo aparece si tarda
+    this.reconnect.overlayTimer = setTimeout(() => $("reconnect").classList.remove("hidden"), OVERLAY_DELAY_MS);
     this.scheduleReconnect();
+  }
+
+  connectionLooksDead(ms) {
+    return !!(this.game && this.game.online && this.game.conn && !this.reconnect &&
+              Date.now() - (this.lastPacketAt || 0) > ms);
+  }
+
+  // Socket colgado: se cierra sin esperar al navegador y se vuelve a entrar (reattach en el servidor).
+  dropDeadConnection() {
+    const conn = this.game.conn;
+    if (!conn) return;
+    console.warn("[retro76] conexión sin respuesta, reconectando");
+    conn.close();
+    this.onClosed();
   }
 
   scheduleReconnect() {
@@ -401,7 +428,7 @@ class App {
   }
 
   stopReconnect() {
-    if (this.reconnect) clearTimeout(this.reconnect.timer);
+    if (this.reconnect) { clearTimeout(this.reconnect.timer); clearTimeout(this.reconnect.overlayTimer); }
     this.reconnect = null;
     $("reconnect").classList.add("hidden");
   }
