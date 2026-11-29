@@ -112,7 +112,7 @@ El proyecto usa un sistema *self-learning*: cada subsistema tiene su propio doc.
 | Métricas (online, recursos, jugadores, logins, web, updater, embudo premium) e informe | `docs/systems/METRICAS.md` |
 | Cambiar / exportar mapa OTBM | `docs/CAMBIAR-MAPA.md` |
 | Cliente retro76 / updater | `docs/CLIENT.md` y `docs/CLIENT_UPDATER_RETRO76.md` |
-| Cliente web (jugar en el navegador, `https://retro76.cl/play/`, puente WebSocket `/ws/game`) | `docs/CLIENTE_WEB.md` |
+| Cliente web (jugar en el navegador, `https://retro76.cl/play/`, puente WebSocket `/ws/game`) y En vivo (`/vivo`: mirar la pantalla de quien juega, `cast.cpp` + `web/live_cast.py`) | `docs/CLIENTE_WEB.md` |
 | Sockets, cuelgues, kicks | `docs/systems/SOCKET_DEBUG_LOGGING.md` y `docs/systems/PREVENT_OT_HANGS.md` |
 | Crash / core dumps | `docs/systems/CRASH_DIAGNOSTICS.md` |
 | Errores de memoria (sanitizers + bots), avisos del compilador | `docs/systems/SANITIZER_TESTS.md` |

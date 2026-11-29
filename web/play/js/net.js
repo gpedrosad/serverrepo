@@ -44,15 +44,16 @@ export class Writer {
   bytes() { return Uint8Array.from(this.a); }
 }
 
-export function wsUrl() {
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/game`;
+export function wsUrl(path = "/ws/game") {
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`;
 }
 
 // Una conexión TCP del cliente original = un WebSocket. Junta los pedazos y entrega paquetes completos.
 export class Connection {
-  constructor({ onPacket, onClose }) {
+  constructor({ onPacket, onClose, url }) {
     this.onPacket = onPacket;
     this.onClose = onClose;
+    this.url = url || wsUrl();
     this.buf = new Uint8Array(0);
     this.ws = null;
     this.closed = false;
@@ -61,7 +62,7 @@ export class Connection {
   open(timeoutMs = 8000) {
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ws = new WebSocket(wsUrl());
+      const ws = new WebSocket(this.url);
       ws.binaryType = "arraybuffer";
       this.ws = ws;
       const timer = setTimeout(() => {
@@ -70,7 +71,8 @@ export class Connection {
       ws.onopen = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(); } };
       ws.onerror = () => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error("ws")); } };
       ws.onmessage = (ev) => this.feed(new Uint8Array(ev.data));
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
+        this.closeCode = ev.code;
         clearTimeout(timer);
         if (!settled) { settled = true; reject(new Error("closed")); }
         if (!this.closed) { this.closed = true; this.onClose && this.onClose(); }

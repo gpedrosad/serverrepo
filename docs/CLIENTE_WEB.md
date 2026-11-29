@@ -104,6 +104,42 @@ la página y entrar directo, cortar en el templo y volver solo (chat conservado,
 en el templo siguiendo online, cortado en una zona de caza sin gracia, cambiar contraseña y volver a entrar directo
 con la nueva, pantalla prendida activa.
 
+## En vivo
+
+`https://retro76.cl/vivo` (también `/watch`, `/assistir`, `/vivo/Nombre`; redirigen a `/play/?vivo`): cualquiera,
+sin cuenta, mira la pantalla de alguien que está jugando. Por defecto el más alto online ("destacado"); si hay
+más, se elige en la barra de arriba. Se ve **solo la pantalla**: mapa, criaturas, efectos, daños y lo que se dice
+en voz alta. Sin inventario, mochilas, stats, skills, mensajes de estado, canales ni privados. Todos los jugadores
+se pueden mirar (no hay comando para ocultarse, a pedido de Gonzalo, 29 nov 2026) salvo los GMs y los personajes
+del staff, que tampoco salen en el ranking. Links en la portada y en la pantalla de "jugar sin cuenta".
+
+- **OT** (`source/cast.h/.cpp`): la web se conecta al puerto del juego con `[u16 0xFFFD]["R76C"][nombre]` (solo
+  desde 127.x / 172.16-31.x, como la IP real) y recibe una copia de lo que le llega al jugador.
+  `Protocol76::WriteBuffer(msg, toCast)`: lo que no es pantalla se manda con `toCast = false` (inventario, stats,
+  skills, íconos, contenedores, trade, mensajes de texto, cancelaciones, ventanas, VIP, canales, privados y
+  avisos del servidor; en `sendCreatureSay` solo pasan say/whisper/yell/monstruos). La copia se junta en
+  `CastBuffer` y sale en `flushOutputBuffer` sin esperar (`WriteToSocketNoWait`; si la web no lee, se corta).
+  **Foto completa**: `Protocol76::checkCast` (desde `Game::checkCreature`, con `gameLock`, ~1 vez por segundo)
+  arma 0x0A + mapa + luz con la lista de criaturas conocidas vacía (todas van con nombre) y la manda en un paquete
+  que empieza con `0xFF 'S'`. Se manda al conectarse y cada vez que la web escribe `'S'`. Solo el hilo de
+  `Cast::serve` cierra el socket; los demás hacen `shutdown()` (así nunca se escribe en un fd reusado). Sigue
+  mientras el personaje esté en el juego (también durante la gracia) y termina cuando sale.
+- **Web** (`web/live_cast.py`): una sola conexión al OT por jugador, la mire quien la mire. Todo se reparte con
+  `LIVE_DELAY` segundos de retraso (30 por defecto) para que nadie lo use para encontrarlo en PvP. Pide una foto
+  cada 15 s; el que entra a mirar arranca desde la última foto ya liberada. El canal del destacado queda abierto
+  aunque nadie mire (el primero ya tiene imagen); los demás se cierran tras 60 s sin espectadores.
+  `GET /api/live` (destacado, lista y cuántos miran), `GET /ws/watch?name=` (WebSocket solo de bajada: lo que manda
+  el navegador se descarta, nunca llega al OT). Límites: 3 por IP, 300 en total. Log `vivo`.
+- **Cliente** (`main.js`, `startWatch`): `body.watching` esconde paneles, barra de teclas, chat y controles; una
+  capa encima del mapa bloquea los clics. Sin nombre sigue al destacado; si la transmisión termina (cierre 4000)
+  pasa al siguiente.
+
+Prueba: `scripts/ot/test-live-cast.py --web 127.0.0.1:8091 --ot 127.0.0.1:7275 --delay 5` (server y web de
+prueba, la web con `LIVE_DELAY=5` y `ONLINE_FILE` apuntando al `online.xml` de la copia): foto con mapa, lo dicho
+en voz alta sí y el privado no, GM 404, al salir del juego termina. Probado el 29 nov 2026, y en Chrome: el mapa a
+pantalla completa con la barra "En vivo · nombre · nivel · 👁 · retraso · Jugar gratis", el personaje caminando y
+hablando, sin errores en la consola.
+
 ## IP real
 
 Sin esto el OT veía a todos los jugadores web con la IP de la red de Docker (`172.18.0.1`): un ban por IP a uno

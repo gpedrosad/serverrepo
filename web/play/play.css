@@ -276,3 +276,21 @@ body.mobile.chat-open:not(.portrait) .actions { bottom: auto; top: 10px; flex-di
 .name-row { display: flex; gap: 6px; }
 .name-row input { flex: 1; min-width: 0; font-size: 16px; }
 .name-row button { padding: 6px 12px; font-size: 18px; }
+
+/* ---------- En vivo (/vivo, ?vivo): solo la pantalla, sin paneles ni controles. docs/CLIENTE_WEB.md#en-vivo ---------- */
+body.watching .game { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; grid-template-areas: "view" !important; }
+body.watching .side, body.watching .pad, body.watching #hotbar, body.watching .chat { display: none !important; }
+body.watching .view { aspect-ratio: auto !important; width: auto !important; }
+.watch-shield { position: absolute; inset: 0; z-index: 3; }
+.watch-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center;
+  gap: 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 16px); padding: 6px 10px; border-radius: 10px;
+  background: rgba(10, 10, 14, .78); color: #fff; font-size: 14px; }
+.watch-bar .btn { padding: 5px 12px; font-size: 13px; }
+.watch-bar select { max-width: 160px; font-size: 13px; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: #e33; box-shadow: 0 0 0 0 rgba(238, 51, 51, .7); animation: livepulse 1.6s infinite; }
+@keyframes livepulse { 70% { box-shadow: 0 0 0 8px rgba(238, 51, 51, 0); } 100% { box-shadow: 0 0 0 0 rgba(238, 51, 51, 0); } }
+.watch-msg { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 16px; text-align: center; color: #fff; background: rgba(0, 0, 0, .55); font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+a.btn { display: inline-block; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); text-decoration: none; font-weight: 600; }
+a.btn.primary { background: var(--accent); color: var(--accent-ink); }

@@ -67,6 +67,7 @@
     <button type="submit" class="primary big-btn" data-t="start">Empezar</button>
     <p id="guest-msg" class="msg"></p>
     <button id="guest-back" type="button" class="link-btn" data-t="haveAccountLogin">¿Ya tienes cuenta? Entra</button>
+    <a class="link-btn" href="/play/?vivo" data-t="watchLiveLink">🔴 Mirar en vivo a quien está jugando</a>
   </form>
 </section>
 
@@ -106,6 +107,15 @@
       <canvas id="map"></canvas>
       <div id="usewith-hint" class="usewith hidden" data-t="usewith">Elegí dónde usarlo (Esc cancela)</div>
       <div id="reconnect" class="reconnect hidden"><span id="reconnect-text"></span></div>
+      <div id="watch-shield" class="watch-shield hidden"></div>
+      <div id="watch-bar" class="watch-bar hidden">
+        <span class="live-dot"></span><b data-t="liveTitle">En vivo</b>
+        <span id="watch-who"></span>
+        <span id="watch-viewers" class="muted"></span>
+        <select id="watch-pick" class="hidden" title="Mirar a otro"></select>
+        <a id="watch-play" class="btn primary" href="/play/" data-t="livePlay">Jugar gratis</a>
+      </div>
+      <div id="watch-msg" class="watch-msg hidden"><p id="watch-msg-text"></p><a class="btn primary" href="/play/" data-t="livePlay">Jugar gratis</a></div>
     </div>
 
     <aside class="side">

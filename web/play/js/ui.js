@@ -80,7 +80,7 @@ export class UI {
   }
 
   // ---------- eventos del juego (game.ev) ----------
-  onEnterGame() { this.app.onEnterGame(); }
+  onEnterGame() { if (this.app.watching) this.app.onWatchStarted(); else this.app.onEnterGame(); }
   onDisconnectMessage(msg) { this.app.onServerMessage(msg); }
   onInfoBox(msg) { this.modalInfo(t("textTitle"), msg); }
   onWaitingList(msg, secs) { this.app.onWaitingList(msg, secs); }
@@ -761,7 +761,7 @@ export class UI {
   bindKeys() {
     const inp = $("chat-input");
     window.addEventListener("keydown", (e) => {
-      if (!this.game.online || $("screen-game").classList.contains("hidden")) return;
+      if (!this.game.online || this.app.watching || $("screen-game").classList.contains("hidden")) return;
       const modalOpen = !$("modal").classList.contains("hidden");
       if (e.key === "Escape") {
         if (modalOpen) { this.closeModal(); return; }

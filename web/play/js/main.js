@@ -4,7 +4,7 @@
 import { Things } from "./things.js";
 import { Game } from "./game.js";
 import { UI } from "./ui.js";
-import { requestCharList, openGame } from "./net.js";
+import { requestCharList, openGame, Connection, wsUrl } from "./net.js";
 import { t, L, applyStatic } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -160,6 +160,8 @@ class App {
       if (!document.hidden && this.connectionLooksDead(DEAD_MS)) this.dropDeadConnection();
     }, 1000);
     window.addEventListener("online", () => { if (this.reconnect) this.retryNow(); });
+    const params = new URLSearchParams(location.search);
+    if (params.has("vivo")) { this.startWatch(params.get("vivo") || ""); return; }
     const saved = loadSession();
     let knownAccount = null;
     try { knownAccount = localStorage.getItem("retro76.account"); } catch (_) {}
@@ -479,6 +481,84 @@ class App {
     }
     if (this.serverMessage) { this.giveUpReconnect(this.serverMessage); return; }
     this.startReconnect();       // se cortó sin motivo (celular bloqueado, wifi, reinicio): vuelve a entrar solo
+  }
+
+  // ---------- En vivo (/vivo): mirar la pantalla de alguien, sin controles. docs/CLIENTE_WEB.md#en-vivo ----------
+  // Sin nombre sigue al destacado (el más alto online): si sale, pasa solo al siguiente.
+  startWatch(name) {
+    this.watching = true;
+    this.watchName = name;
+    this.watchFollow = !name;
+    document.body.classList.add("watching");
+    for (const id of ["watch-bar", "watch-shield"]) $(id).classList.remove("hidden");
+    show("screen-game");
+    this.ui.enterGame("", {});
+    $("watch-pick").addEventListener("change", (e) => {
+      this.watchFollow = false;
+      this.watchName = e.target.value;
+      this.connectWatch();
+    });
+    this.refreshLive();                    // se conecta solo cuando sabe a quién mirar
+    setInterval(() => this.refreshLive(), 10000);
+  }
+
+  async refreshLive() {
+    try {
+      const res = await fetch("/api/live", { cache: "no-store" });
+      this.live = await res.json();
+    } catch (_) {
+      return;
+    }
+    const players = this.live.players || [];
+    if (this.watchFollow) this.watchName = this.live.featured || "";
+    const me = players.find((p) => p.name.toLowerCase() === (this.watchName || "").toLowerCase());
+    $("watch-who").textContent = me ? `${me.name} · ${t("lvl")} ${me.level} · ${me.vocation}` : (this.watchName || "");
+    $("watch-viewers").textContent = me ? `👁 ${me.viewers} · ${t("liveDelay", { s: this.live.delay })}` : "";
+    const pick = $("watch-pick");
+    pick.classList.toggle("hidden", players.length < 2);
+    pick.replaceChildren(...players.map((p) => {
+      const o = document.createElement("option");
+      o.value = p.name;
+      o.textContent = `${p.name} (${p.level})`;
+      o.selected = p.name.toLowerCase() === (this.watchName || "").toLowerCase();
+      return o;
+    }));
+    if (!this.watchConn && !this.watchTimer) this.connectWatch();
+  }
+
+  watchMessage(text) {
+    $("watch-msg").classList.toggle("hidden", !text);
+    $("watch-msg-text").textContent = text || "";
+  }
+
+  connectWatch() {
+    clearTimeout(this.watchTimer);
+    this.watchTimer = null;
+    if (this.watchConn) { const old = this.watchConn; this.watchConn = null; old.close(); }
+    this.game.reset();
+    if (!this.watchName) { this.watchMessage(t("liveNobody")); return; }
+    this.watchMessage(t("liveLoading", { s: (this.live && this.live.delay) || 30 }));
+    const conn = new Connection({
+      url: wsUrl("/ws/watch?name=" + encodeURIComponent(this.watchName)),
+      onPacket: (d) => { if (this.watchConn === conn) this.game.onPacket(d); },
+      onClose: () => { if (this.watchConn === conn) this.onWatchClosed(conn); },
+    });
+    this.watchConn = conn;
+    conn.open().catch(() => { if (this.watchConn === conn) this.onWatchClosed(conn); });
+  }
+
+  onWatchStarted() {
+    this.watchMessage("");
+    this.ui.renderer.resize();
+  }
+
+  onWatchClosed(conn) {
+    this.watchConn = null;
+    this.game.online = false;
+    const ended = conn.closeCode === 4000;
+    this.watchMessage(ended ? t("liveEnded") : t("liveNobody"));
+    if (ended && !this.watchFollow) this.watchFollow = true;   // terminó el que miraba: pasa al destacado
+    this.watchTimer = setTimeout(() => { this.watchTimer = null; this.refreshLive(); }, 8000);
   }
 
   // ---------- Mi cuenta ----------

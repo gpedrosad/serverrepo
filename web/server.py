@@ -29,6 +29,8 @@ from data import (
     create_account,
     generate_password,
     get_character_profile,
+    is_public_rank_player,
+    load_online,
     read_server_ip,
     server_status_from_files,
 )
@@ -39,6 +41,7 @@ from client_updater import UPDATER_FILES_DIR, build_updater_response
 from zagan_items import image_path, load_catalog
 import play_client
 import ws_bridge
+import live_cast
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYERS_DIR = Path(os.environ.get("PLAYERS_DIR", ROOT / "server/YurOTS/ots/data/players"))
@@ -412,6 +415,13 @@ class Handler(BaseHTTPRequestHandler):
             self._astro_asset(path)
         elif path == "/ws/game":
             ws_bridge.handle(self, client_ip(self))
+        elif path == "/ws/watch":
+            live.handle(self, client_ip(self))
+        elif path == "/api/live":
+            self._json(200, live.payload())
+        elif path in ("/vivo", "/watch", "/assistir") or path.startswith(("/vivo/", "/watch/", "/assistir/")):
+            name = unquote(path.split("/", 2)[2]) if path.count("/") >= 2 else ""
+            self._redirect("/play/?vivo=" + quote(name) if name else "/play/?vivo")
         elif path in ("/play", "/jugar", "/jogar"):
             self._redirect("/play/")
         elif path.startswith("/play/"):
@@ -1024,9 +1034,19 @@ def start_analytics_flusher() -> None:
     signal.signal(signal.SIGINT, on_term)
 
 
+def _live_players() -> list[dict]:
+    """Online que se pueden mirar en vivo: sin GMs ni staff (los mismos que no salen en el ranking)."""
+    refresh_staff_names(PLAYERS_DIR)
+    return [p for p in load_online(ONLINE_FILE) if is_public_rank_player(p["name"])]
+
+
+live: live_cast.Hub | None = None   # se arma en main (hilos), ver live_cast.py
+
+
 if __name__ == "__main__":
     start_ot_monitor()
     start_analytics_flusher()
+    live = live_cast.start(_live_players)
     print(f"Retro76 web: http://localhost:{PORT}/")
     # WEB_BIND=127.0.0.1 en el VPS (detrás de nginx); vacío = todas las interfaces (la ThinkPad en la LAN).
     ThreadingHTTPServer((os.environ.get("WEB_BIND", ""), PORT), Handler).serve_forever()
