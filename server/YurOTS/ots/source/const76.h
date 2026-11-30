@@ -420,6 +420,11 @@ enum bloodsplash_t
 #define AURORA_BLADE_ATTACK_DELAY_MS 1250
 #define AURORA_AXE_ATTACK_DELAY_MS 1250
 #define NIGHTGLASS_FIRST_HIT_FASTER_PERCENT 6   /* solo el primer golpe al apuntar */
+/* Primer golpe a un monstruo (docs/gameplay/PRIMER_GOLPE.md): sale a los FIRST_HIT_MIN_MS de apuntar si ya pasó la
+   espera desde el último golpe; con arma cuerpo a cuerpo, mientras no está al lado se revisa cada
+   FIRST_HIT_RETRY_MS para pegar apenas llega. Nunca más seguido que la espera normal entre golpes. */
+#define FIRST_HIT_MIN_MS 100
+#define FIRST_HIT_RETRY_MS 150
 #define CROWN_ARMOR_REDUCTION_PERCENT 10        /* imperial: daño mágico elemental; sapphire: daño físico */
 #define SPEAR_HIT_CHANCE 70           /* thrown spear (era 50 genérico) */
 #define CRYSTAL_ARROW_HIT_CHANCE 85   /* crystal arrow: menos miss que spear */

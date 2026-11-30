@@ -5384,6 +5384,30 @@ void Game::checkCreatureAttacking(unsigned long id)
 								return;
 							}
 						}
+						Player* fastPlayer = dynamic_cast<Player*>(creature);
+						if (fastPlayer && !attackedCreature->isRemoved && fastPlayer->fastFirstHitTarget(attackedCreature))
+						{
+							// Primer golpe rápido (docs/gameplay/PRIMER_GOLPE.md): nunca antes de la espera normal desde
+							// el último golpe, y cuerpo a cuerpo sin estar al lado se vuelve a mirar en un rato corto
+							// para pegar apenas llega (antes esperaba la vuelta entera, ~1,3 s).
+							const int64_t left = fastPlayer->attackCooldownLeft(attackedCreature);
+							const bool melee = fastPlayer->getFightType() == FIGHT_MELEE && fastPlayer->getWandId() == 0;
+							const bool adjacent = std::abs(creature->pos.x - attackedCreature->pos.x) <= 1 &&
+								std::abs(creature->pos.y - attackedCreature->pos.y) <= 1 &&
+								creature->pos.z == attackedCreature->pos.z;
+							int retry = 0;
+							if (left > 0)
+								retry = (int)left;
+							else if (melee && !adjacent)
+								retry = FIRST_HIT_RETRY_MS;
+							if (retry > 0) {
+								creature->eventCheckAttacking = addEvent(makeTask(retry, std::bind2nd(std::mem_fun(&Game::checkCreatureAttacking), id)));
+								return;
+							}
+							fastPlayer->lastAttackAt = OTSYS_TIME();
+						}
+						else if (fastPlayer && !attackedCreature->isRemoved)
+							fastPlayer->lastAttackAt = OTSYS_TIME();
 						if (!attackedCreature->isRemoved)
 						{
 							Player* player = dynamic_cast<Player*>(creature);

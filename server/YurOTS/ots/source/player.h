@@ -419,6 +419,9 @@ public:
 	int attackSpeedEffect;       // efecto que se dibuja sobre el jugador cada segundo (-1 = ninguno)
 	bool hasAttackSpeedBuff() const;
 	int getInitialAttackDelayMs(const Creature* target = NULL) const;
+	int64_t lastAttackAt;        // OTSYS_TIME() del último golpe (o intento en rango); 0 = nunca
+	bool fastFirstHitTarget(const Creature* target) const;   // monstruo (no summon de jugador)
+	int64_t attackCooldownLeft(const Creature* target) const; // ms hasta poder volver a pegar (<= 0: ya)
 	int getBaseAttackDelayMs() const;
 	bool wieldsNightglassDagger() const;
 	unsigned short getCrucibleWeaponId() const;

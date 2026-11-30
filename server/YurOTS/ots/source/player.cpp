@@ -146,6 +146,7 @@ Creature()
 	lightItem = 0;
 
 	eventAutoWalk = 0;
+	lastAttackAt = 0;
 	followCreatureId = 0;
 	eventFollow = 0;
 	followNoWayShown = false;
@@ -3619,10 +3620,28 @@ int Player::getBaseAttackDelayMs() const
 int Player::getInitialAttackDelayMs(const Creature* target) const
 {
 	const int delay = getAttackDelayMsAgainst(target);
+	// Contra monstruos el primer golpe sale casi al toque, respetando la espera desde el último golpe
+	// (cambiar de blanco no hace pegar más seguido). Ver docs/gameplay/PRIMER_GOLPE.md.
+	if(fastFirstHitTarget(target)){
+		const int64_t left = attackCooldownLeft(target);
+		return (int)std::max<int64_t>(FIRST_HIT_MIN_MS, std::min<int64_t>(left, delay));
+	}
 	if(!wieldsNightglassDagger())
 		return delay;
 	const int faster = delay * NIGHTGLASS_FIRST_HIT_FASTER_PERCENT / 100;
 	return delay - (faster > 0 ? faster : 1);
+}
+
+bool Player::fastFirstHitTarget(const Creature* target) const
+{
+	return target && dynamic_cast<const Monster*>(target) && !target->isPlayersSummon();
+}
+
+int64_t Player::attackCooldownLeft(const Creature* target) const
+{
+	if(lastAttackAt == 0)
+		return 0;
+	return lastAttackAt + getAttackDelayMsAgainst(target) - OTSYS_TIME();
 }
 
 bool Player::wieldsNightglassDagger() const
