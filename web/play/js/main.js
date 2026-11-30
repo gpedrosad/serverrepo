@@ -149,7 +149,12 @@ class App {
     window.retro76 = this;      // para depurar desde la consola
     this.bindLogin();
     this.bindGuest();
-    const loop = (now) => { this.ui.frame(now); requestAnimationFrame(loop); };
+    // Un error en un cuadro no puede cortar el ciclo: si no, el juego queda congelado (pantalla quieta, no camina).
+    let lastErr = 0;
+    const loop = (now) => {
+      requestAnimationFrame(loop);
+      try { this.ui.frame(now); } catch (e) { if (now - lastErr > 5000) { lastErr = now; console.error(e); } }
+    };
     requestAnimationFrame(loop);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) return;

@@ -21,7 +21,7 @@ En los tres casos el navegador necesita un puente WebSocket → TCP, porque no p
 | `js/net.js` | WebSocket, armado de paquetes `[u16 largo][datos]`, lista de personajes y entrada al juego |
 | `js/things.js` | Lee `Tibia.dat` (formato 7.55-7.72, igual que `scripts/client-rme/add_black_dragon_look.py`) y `Tibia.spr`; colorea outfits con la capa plantilla (amarillo cabeza, rojo cuerpo, verde piernas, azul pies) |
 | `js/game.js` | Estado y protocolo: todos los opcodes que manda `protocol76.cpp`, acciones del jugador, A* para caminar con clic |
-| `js/render.js` | Mapa de 15x11 en un canvas de 480x352 escalado; pisos visibles, elevación, caminar suave, efectos, proyectiles, luz; nombres y textos nítidos encima |
+| `js/render.js` | Mapa de 15x11 en un canvas de 480x352 escalado; pisos visibles, elevación, caminar suave, efectos, proyectiles, luz (degradés cacheados por radio); nombres y textos nítidos encima |
 | `js/ui.js` / `js/i18n.js` | Paneles, chat, mochilas, menús, arrastrar y soltar, teclado, d-pad táctil, teclas F1-F12. Textos en ES / EN / PT según el navegador |
 | `web/ws_bridge.py` | Puente `/ws/game` → `127.0.0.1:7171`, dentro de `web/server.py` (un hilo por conexión, sin dependencias) |
 | `web/play_client.py` | Sirve `/play/`, `assets.json` y los sprites; comprime `Tibia.spr` una vez en `web/state/play-cache/` |
@@ -212,6 +212,25 @@ del teléfono, instalar como app).
   daba otro. Ahora un toque da un paso en el keydown, y caminar solo arranca después de `HOLD_REPEAT_MS` (280 ms)
   con la tecla apretada (`ui.js`, `frame`). Un toque a mitad de un paso queda en `queuedStep` y se da al terminar.
   Mantener apretado no camina más rápido que la ida y vuelta al server (un paso pendiente a la vez).
+- **El caminar "pegaba" en cada casilla** (30 nov 2026): el próximo paso se mandaba 90 ms antes de terminar el
+  actual, y desde el celular la ida y vuelta (navegador → Caddy → puente → OT) suele ser más; el personaje quedaba
+  quieto ese resto en cada casilla (con 150 ms de latencia: 560 ms por casilla en vez de 462 y una frenada por
+  paso). Ahora (`game.js`):
+  - **Anticipación que se ajusta sola** (`stepLead`, 60–400 ms): `measureStep` compara cuándo llegó la confirmación
+    con cuándo tenía que llegar (al terminar el paso que se ve) y corrige. Mandar antes no pierde nada: el OT
+    espera el paso (`Protocol::sleepTillMove`). No medir la ida y vuelta sola: cuando el server espera, esa medida
+    incluye la espera y la anticipación sube sin parar.
+  - **Holgura visual**: el paso se dibuja hasta 80 ms (15 %) más largo que en el server, y el siguiente sale de
+    donde quedó dibujado (`fx`, `fy`), así que una confirmación algo tarde no se nota y no hay saltos; la imagen va
+    ~4 px detrás, siempre igual. `walk.end` es el final real (para mandar pasos) y `walk.dur` el dibujado.
+  - Desplazamientos en píxeles enteros y `imageSmoothingEnabled = false` en el canvas del mapa: antes los sprites
+    se veían borrosos y con rayas entre casillas mientras caminaba.
+  - `0xB5` (no se pudo caminar) ya no corta la animación del paso que se estaba viendo (saltaba unos píxeles).
+  Probado en el server de prueba con latencia agregada (+120–180 ms): 482 ms por casilla y 0 frenadas en 28
+  pasos; antes, 560 ms y 4 frenadas en 7. Con personajes muy rápidos y una ida y vuelta mayor que un paso
+  todavía frena un poco (haría falta más de un paso en vuelo).
+- **Un error al dibujar congelaba el juego**: el ciclo de `requestAnimationFrame` se cortaba con la excepción
+  (pantalla quieta, no caminaba). Ahora `main.js` atrapa el error, lo anota en la consola y sigue.
 
 - La escalera de criaturas: el server manda las cosas de cada casilla en este orden: piso, mancha, ítems de
   arriba (bordes, paredes), criaturas, ítems comunes (el último que llegó primero). El cliente guarda la casilla

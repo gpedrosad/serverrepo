@@ -7,6 +7,14 @@ export const DIR = { N: 0, E: 1, S: 2, W: 3 };
 const SPEAK_WITH_POS = new Set([0x01, 0x02, 0x03, 0x10, 0x11]);
 const SPEAK_WITH_CHANNEL = new Set([0x05, 0x0a, 0x0e]);
 export const CREATURE_MARK = 0x63;
+// Caminar parejo: el próximo paso se manda `stepLead` ms antes de que termine el que se ve. Si llega antes de
+// tiempo, el server lo espera (Protocol::sleepTillMove), así que no se pierde, y la confirmación cae justo cuando
+// termina el paso anterior: sin frenada en cada casilla. `stepLead` se ajusta solo con cada paso (measureStep).
+const STEP_LEAD_START = 160, STEP_LEAD_MIN = 60, STEP_LEAD_MAX = 400;
+// El paso se dibuja un poco más largo que lo que dura en el server (hasta 80 ms): si la confirmación del siguiente
+// llega un poco tarde por la red, no se ve una frenada. El siguiente sale de donde quedó dibujado, así que la
+// velocidad media es la misma y la imagen va unos 4 px detrás, siempre igual.
+const WALK_SLACK = 0.15, WALK_SLACK_MAX = 80;
 
 export const key = (x, y, z) => x + y * 65536 + z * 4294967296;
 export const samePos = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
@@ -36,8 +44,9 @@ export class Game {
     this.attackId = 0;
     this.followId = 0;
     this.worldLight = { level: 255, color: 215 };
-    this.pendingStep = null;      // {dir, at}
+    this.pendingStep = null;      // {dir, at, lead}
     this.autoWalk = null;
+    this.stepLead = STEP_LEAD_START;
     this.online = false;
   }
 
@@ -436,7 +445,7 @@ export class Game {
       case 0xb5: {
         const dir = r.u8();
         const p = this.player;
-        if (p) { p.dir = dir; p.walk = null; }
+        if (p) p.dir = dir;     // el paso que se estaba viendo termina solo (cortarlo hacía saltar unos píxeles)
         this.pendingStep = null;
         this.autoWalk = null;
         return true;
@@ -463,12 +472,17 @@ export class Game {
     const dx = to.x - from.x, dy = to.y - from.y;
     if (dy < 0) c.dir = DIR.N; else if (dy > 0) c.dir = DIR.S;
     if (dx > 0) c.dir = DIR.E; else if (dx < 0) c.dir = DIR.W;
+    const now = performance.now();
+    if (c.id === this.playerId) this.measureStep(c, now);
     if (from.z === to.z && Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
       const t = this.tileAt(to);
       const ground = t && t[0] && !t[0].isCreature ? this.things.item(t[0].id) : null;
       const gspeed = ground && ground.ground && ground.speed ? ground.speed : 150;
       const dur = Math.max(80, Math.min(2000, (1000 * gspeed) / (c.speed || 220)));
-      c.walk = { dx, dy, start: performance.now(), dur };
+      // Si el paso anterior todavía no terminó de verse, el nuevo sale desde donde está dibujada (sin salto).
+      const [ox, oy] = this.walkOffsetExact(c, now);
+      const vdur = dur + Math.min(WALK_SLACK_MAX, dur * WALK_SLACK);
+      c.walk = { fx: ox - dx * 32, fy: oy - dy * 32, start: now, dur: vdur, end: now + dur };
     } else {
       c.walk = null;
     }
@@ -478,13 +492,33 @@ export class Game {
     }
   }
 
-  // Desplazamiento en píxeles (de 32) de una criatura que camina: arranca en -dx*32 y llega a 0.
-  walkOffset(c, now) {
-    if (!c.walk) return [0, 0, 1];
-    const t = (now - c.walk.start) / c.walk.dur;
+  // La confirmación tenía que llegar cuando termina el paso que se veía (o, si se mandó tarde, una anticipación
+  // después de mandarlo). Lo que se atrasó suma a la anticipación, lo que se adelantó resta, y baja 1 ms por paso
+  // para no quedar más alta de lo necesario. No se mide la ida y vuelta sola: cuando el server espera el paso,
+  // esa medida incluye la espera y se inflaría sola.
+  measureStep(p, now) {
+    const ps = this.pendingStep;
+    if (!ps) return;
+    const plan = Math.max(p.walk ? p.walk.end : 0, ps.at + ps.lead);
+    const err = Math.max(-150, Math.min(300, now - plan));
+    this.stepLead = Math.max(STEP_LEAD_MIN, Math.min(STEP_LEAD_MAX, this.stepLead + 0.3 * err - 1));
+  }
+
+  walkOffsetExact(c, now) {
+    const w = c.walk;
+    if (!w) return [0, 0, 1];
+    const t = (now - w.start) / w.dur;
     if (t >= 1) return [0, 0, 1];
     const k = 1 - t;
-    return [-c.walk.dx * 32 * k, -c.walk.dy * 32 * k, t];
+    return [w.fx * k, w.fy * k, t];
+  }
+
+  // Desplazamiento en píxeles enteros (de 32) de una criatura que camina: sale de donde estaba y llega a 0.
+  // Enteros para que los sprites no se vean borrosos ni con rayas entre casillas mientras se mueve.
+  walkOffset(c, now) {
+    const o = this.walkOffsetExact(c, now);
+    o[0] = Math.round(o[0]); o[1] = Math.round(o[1]);
+    return o;
   }
 
   // ---------- envío ----------
@@ -499,18 +533,15 @@ export class Game {
   walk(dir) {     // 0 N, 1 E, 2 S, 3 W, 4 NE, 5 SE, 6 SW, 7 NW
     const ops = [0x65, 0x66, 0x67, 0x68, 0x6a, 0x6b, 0x6c, 0x6d];
     this.autoWalk = null;
-    this.pendingStep = { dir, at: performance.now() };
+    this.pendingStep = { dir, at: performance.now(), lead: this.stepLead };
     this.send(new Writer().u8(ops[dir]));
   }
 
-  // ¿Se puede mandar el próximo paso? (uno solo en espera, y cerca del final del paso actual)
+  // ¿Se puede mandar el próximo paso? (uno solo en espera, y a una ida y vuelta del final del paso actual)
   canStep(now) {
     if (this.pendingStep && now - this.pendingStep.at < 1000) return false;
     const p = this.player;
-    if (p && p.walk) {
-      const left = p.walk.start + p.walk.dur - now;
-      if (left > 90) return false;
-    }
+    if (p && p.walk && p.walk.end - now > this.stepLead) return false;
     return true;
   }
 

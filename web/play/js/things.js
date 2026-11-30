@@ -213,8 +213,9 @@ export class Things {
   }
 }
 
-// Patrón de un ítem según cantidad (apilables) o tipo de líquido.
-export function itemPattern(t, count, pos) {
+// Patrón de un ítem según cantidad (apilables) o tipo de líquido. `out` (opcional) se reusa para no crear un
+// arreglo por ítem en cada cuadro al dibujar el mapa.
+export function itemPattern(t, count, pos, out = [0, 0, 0]) {
   if (t.stackable && t.patX * t.patY >= 8) {
     let i;
     if (count <= 1) i = 0;
@@ -223,14 +224,16 @@ export function itemPattern(t, count, pos) {
     else if (count < 25) i = 5;
     else if (count < 50) i = 6;
     else i = 7;
-    return [i % t.patX, Math.floor(i / t.patX) % t.patY, 0];
-  }
-  if (t.fluid || t.splash) {
+    out[0] = i % t.patX; out[1] = Math.floor(i / t.patX) % t.patY; out[2] = 0;
+  } else if (t.fluid || t.splash) {
     const c = count || 0;
-    return [c % t.patX, Math.floor(c / t.patX) % t.patY, 0];
+    out[0] = c % t.patX; out[1] = Math.floor(c / t.patX) % t.patY; out[2] = 0;
+  } else if (pos && !t.hangable) {
+    out[0] = pos.x % t.patX; out[1] = pos.y % t.patY; out[2] = pos.z % t.patZ;
+  } else {
+    out[0] = 0; out[1] = 0; out[2] = 0;
   }
-  if (pos && !t.hangable) return [pos.x % t.patX, pos.y % t.patY, pos.z % t.patZ];
-  return [0, 0, 0];
+  return out;
 }
 
 const ITEM_FRAME_MS = 500;

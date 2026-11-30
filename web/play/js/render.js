@@ -7,6 +7,7 @@ export const VIEW_W = 15, VIEW_H = 11, TILE = 32;
 const CX = 7, CY = 5;            // cuadro de la cámara dentro de la vista
 const MAX_ELEVATION = 24;
 const EFFECT_FRAME_MS = 100;
+const PAT = [0, 0, 0];           // patrón del ítem que se está dibujando (se reusa en cada cuadro)
 
 export function color8(c) {
   return `rgb(${Math.floor(c / 36) % 6 * 51},${Math.floor(c / 6) % 6 * 51},${(c % 6) * 51})`;
@@ -33,10 +34,12 @@ export class Renderer {
     this.map.width = VIEW_W * TILE;
     this.map.height = VIEW_H * TILE;
     this.mctx = this.map.getContext("2d");
+    this.mctx.imageSmoothingEnabled = false;      // sprites nítidos (y más rápido)
     this.light = document.createElement("canvas");
     this.light.width = this.map.width;
     this.light.height = this.map.height;
     this.lctx = this.light.getContext("2d");
+    this.lightSpots = new Map();  // radio -> canvas con el degradé de la luz (se arma una vez)
     this.centerMsgs = [];     // {text, color, until}
     this.status = null;       // {text, until}
     this.hover = null;        // casilla bajo el mouse
@@ -141,24 +144,31 @@ export class Renderer {
     return [(x - off - g.cam.x + CX) * TILE + vx, (y - off - g.cam.y + CY) * TILE + vy];
   }
 
+  // Dibuja un ítem en la casilla (sx, sy) con la elevación acumulada; devuelve la elevación nueva.
+  drawItem(th, t, pos, sx, sy, elev, now) {
+    const pat = itemPattern(t, th.count, pos, PAT);
+    this.things.draw(this.mctx, t, sx - t.dispX - elev, sy - t.dispY - elev, pat[0], pat[1], pat[2], itemAnim(t, now));
+    return t.elevation ? Math.min(MAX_ELEVATION, elev + t.elevation) : elev;
+  }
+
   drawFloor(z, now, vx, vy, isCam) {
     const g = this.game, T = this.things, m = this.mctx;
     const off = g.cam.z - z;
     const x0 = g.cam.x - CX - 1 + off, x1 = g.cam.x + CX + 2 + off;
     const y0 = g.cam.y - CY - 1 + off, y1 = g.cam.y + CY + 2 + off;
+    const baseX = (CX - off - g.cam.x) * TILE + vx, baseY = (CY - off - g.cam.y) * TILE + vy;
+    const pos = { x: 0, y: 0, z };
     // 1) pisos, bordes y manchas
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const arr = g.tile(x, y, z);
         if (!arr) continue;
-        const [sx, sy] = this.tileScreen(x, y, z, vx, vy);
-        const pos = { x, y, z };
+        const sx = baseX + x * TILE, sy = baseY + y * TILE;
+        pos.x = x; pos.y = y;
         for (const th of arr) {
           if (th.isCreature) continue;
           const t = T.item(th.id);
-          if (!t || !(t.ground || t.border || t.splash)) continue;
-          const [xp, yp, zp] = itemPattern(t, th.count, pos);
-          T.draw(m, t, sx - t.dispX, sy - t.dispY, xp, yp, zp, itemAnim(t, now));
+          if (t && (t.ground || t.border || t.splash)) this.drawItem(th, t, pos, sx, sy, 0, now);
         }
       }
     }
@@ -167,33 +177,30 @@ export class Renderer {
       for (let x = x0; x <= x1; x++) {
         const arr = g.tile(x, y, z);
         if (!arr) continue;
-        const [sx, sy] = this.tileScreen(x, y, z, vx, vy);
-        const pos = { x, y, z };
-        let elev = 0;
-        const drawItem = (th) => {
-          const t = T.item(th.id);
-          if (!t) return;
-          const [xp, yp, zp] = itemPattern(t, th.count, pos);
-          T.draw(m, t, sx - t.dispX - elev, sy - t.dispY - elev, xp, yp, zp, itemAnim(t, now));
-          if (t.elevation) elev = Math.min(MAX_ELEVATION, elev + t.elevation);
-        };
+        const sx = baseX + x * TILE, sy = baseY + y * TILE;
+        pos.x = x; pos.y = y;
+        let elev = 0, creatures = false;
         for (const th of arr) {
-          if (th.isCreature) continue;
+          if (th.isCreature) { creatures = true; continue; }
           const t = T.item(th.id);
-          if (t && t.bottom && !t.ground && !t.border && !t.splash && !t.top) drawItem(th);
+          if (t && t.bottom && !t.ground && !t.border && !t.splash && !t.top) elev = this.drawItem(th, t, pos, sx, sy, elev, now);
         }
         for (let i = arr.length - 1; i >= 0; i--) {
           const th = arr[i];
-          if (!th.isCreature && g.isCommon(th)) drawItem(th);
+          if (th.isCreature) continue;
+          const t = T.item(th.id);
+          if (t && !t.ground && !t.border && !t.bottom && !t.top) elev = this.drawItem(th, t, pos, sx, sy, elev, now);
         }
-        for (let i = arr.length - 1; i >= 0; i--) {
-          const th = arr[i];
-          if (th.isCreature) this.drawCreature(th, sx, sy, elev, now, isCam);
+        if (creatures) {
+          for (let i = arr.length - 1; i >= 0; i--) {
+            const th = arr[i];
+            if (th.isCreature) this.drawCreature(th, sx, sy, elev, now, isCam);
+          }
         }
         for (const th of arr) {
           if (th.isCreature) continue;
           const t = T.item(th.id);
-          if (t && t.top) drawItem(th);
+          if (t && t.top) elev = this.drawItem(th, t, pos, sx, sy, elev, now);
         }
       }
     }
@@ -259,13 +266,8 @@ export class Renderer {
     l.fillRect(0, 0, this.light.width, this.light.height);
     l.globalCompositeOperation = "destination-out";
     const spot = (cx, cy, level) => {
-      const rad = Math.max(1, level) * TILE * 0.62 + 16;
-      const grd = l.createRadialGradient(cx, cy, 0, cx, cy, rad);
-      grd.addColorStop(0, "rgba(0,0,0,1)");
-      grd.addColorStop(0.55, "rgba(0,0,0,0.75)");
-      grd.addColorStop(1, "rgba(0,0,0,0)");
-      l.fillStyle = grd;
-      l.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      const img = this.lightSpot(Math.round(Math.max(1, level) * TILE * 0.62 + 16));
+      l.drawImage(img, cx - img.width / 2, cy - img.height / 2);
     };
     const p = g.player;
     // un poco de luz propia siempre, para que nunca quede negro del todo
@@ -293,6 +295,23 @@ export class Renderer {
       }
     }
     this.mctx.drawImage(this.light, 0, 0);
+  }
+
+  // Degradé de una luz de radio `rad`, armado una sola vez (antes se creaba un degradé por luz en cada cuadro).
+  lightSpot(rad) {
+    let c = this.lightSpots.get(rad);
+    if (c) return c;
+    c = document.createElement("canvas");
+    c.width = c.height = rad * 2;
+    const x = c.getContext("2d");
+    const grd = x.createRadialGradient(rad, rad, 0, rad, rad, rad);
+    grd.addColorStop(0, "rgba(0,0,0,1)");
+    grd.addColorStop(0.55, "rgba(0,0,0,0.75)");
+    grd.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = grd;
+    x.fillRect(0, 0, rad * 2, rad * 2);
+    this.lightSpots.set(rad, c);
+    return c;
   }
 
   // ---------- encima del mapa (en píxeles de pantalla) ----------
