@@ -181,6 +181,13 @@ baneaba a todos los web, y `lastip`, el log de entradas y las métricas por IP l
 
 ## Probarlo sin tocar el server donde se juega
 
+> **No levantar el server de prueba en el VPS** (30 nov 2026): tiene 1 GB de RAM y un solo procesador. Un segundo
+> `yurots` con el mapa entero mandó 130 MB del server real a swap (le quedaron 55 MB en RAM) y el juego se trababa
+> al caminar (cada zona nueva del mapa se leía del disco), en el cliente de PC también. Hacerlo en la ThinkPad
+> (tiene el juego apagado), y no correr pruebas pesadas en el Chrome de la Mac mientras alguien juega ahí. Si ya
+> pasó: `grep VmSwap /proc/$(pgrep -f source/yurots | head -1)/status`; se arregla reiniciando `yurots` o con
+> `sudo swapoff -a && sudo swapon -a`.
+
 1. Servidor de prueba en el VPS (copia de los datos, puerto 7275, bots de `scripts/ot/make-test-bots.py`):
    ver `docs/systems/SANITIZER_TESTS.md` §3, con el binario de `~/apps/serverrepo` y `--name yurots-webtest`.
 2. Web de prueba con el código de la rama, en otro puerto y apuntando a ese OT:
