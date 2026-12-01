@@ -36,7 +36,7 @@ ya guarda solo cada 10 minutos.
 
 ## otservlist
 
-Desde el 27 nov 2026 está en https://otservlist.org/ots/1667197 (cuenta de Gonzalo; editar en
+**Desde el 1 dic 2026 no está en la lista** (ficha borrada para publicarla como nueva; agregar pide monedas, ver Historial). Estuvo en https://otservlist.org/ots/1667197 (cuenta de Gonzalo; editar en
 `/servers/edit/1667197`): `retro76.cl:7171`, Chile (campo del formulario), 7.6, PvP, exp 5, descripción en español (1 dic 2026: navegador y celular, stages, sistemas propios, novatos, premium sin poder, En vivo). La lista no tiene campo
 de web: la saca del protocolo de estado, o sea de `url` en `config.lua`, igual que `location` y el dueño
 (`ownername`). **País: Chile desde el 1 dic 2026** (pedido de Gonzalo; el VPS sigue en São Paulo): `location = "Chile"`
@@ -165,6 +165,7 @@ clientes hayan abierto al menos una vez.
 | 2026-11-27 | `config.lua`: `url = "https://retro76.cl"`, `location = "Brazil"`; ficha en otservlist (`/ots/1667197`). |
 | 2026-12-01 | otservlist muestra **Chile**: `location = "Chile"` en el `config.lua` del VPS (cambio local, respaldo del archivo en `~/backups/config.lua.*`), `docker restart -t 45 yurots` (graceful shutdown complete, `Loaded in 1.76 s`); el pedido de estado responde `location="Chile"`. El VPS no se mudó. Respaldo `~/backups/pre-deploy-20261201-190257-location-chile`. |
 | 2026-12-01 | Ficha de otservlist editada: país Chile en el formulario y descripción nueva en español (ya no dice "Host no Brasil"). |
+| 2026-12-01 | **Ficha de otservlist borrada** (`/ots/1667197`, pedido de Gonzalo para volver a publicarla como nueva). Al agregarla de nuevo otservlist respondió que las cuentas con **0 monedas** no pueden agregar servidores: Retro76 quedó **fuera de la lista** hasta comprar monedas (Buy coins) o pedirle a otservlist que la restaure. Antes de borrar una ficha, mirar `/servers/add_step_2`. |
 | 2026-11-27 | Web: personajes de cuentas con GM fuera de rankings/online/perfiles/muertes; premium en USD con pago por WhatsApp; detección de idioma; sin menciones a Chile; pulido visual (ui-taste); uptime real desde el protocolo de estado. |
 | 2026-11-27 | Métricas: `collect-metrics.py` cada 5 min, métricas de la web, embudo con IP, informe `metrics-report.py` y URL privada `/stats/<token>` ([METRICAS.md](METRICAS.md)). |
 | 2026-11-27 | Personajes nuevos nacen en nivel 8 (plantillas `players/1-4.xml`). |
