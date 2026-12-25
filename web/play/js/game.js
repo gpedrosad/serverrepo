@@ -501,6 +501,7 @@ export class Game {
     if (!ps) return;
     const plan = Math.max(p.walk ? p.walk.end : 0, ps.at + ps.lead);
     const err = Math.max(-150, Math.min(300, now - plan));
+    this.lastStepLate = Math.round(now - plan);   // para /play/?debug
     this.stepLead = Math.max(STEP_LEAD_MIN, Math.min(STEP_LEAD_MAX, this.stepLead + 0.3 * err - 1));
   }
 
@@ -513,11 +514,12 @@ export class Game {
     return [w.fx * k, w.fy * k, t];
   }
 
-  // Desplazamiento en píxeles enteros (de 32) de una criatura que camina: sale de donde estaba y llega a 0.
-  // Enteros para que los sprites no se vean borrosos ni con rayas entre casillas mientras se mueve.
+  // Desplazamiento (en píxeles de 32) de una criatura que camina: sale de donde estaba y llega a 0. Redondeado a
+  // 1/subpixel (los píxeles del canvas del mapa, render.js) para que no haya borrosos ni rayas entre casillas.
   walkOffset(c, now) {
     const o = this.walkOffsetExact(c, now);
-    o[0] = Math.round(o[0]); o[1] = Math.round(o[1]);
+    const q = this.subpixel || 1;
+    o[0] = Math.round(o[0] * q) / q; o[1] = Math.round(o[1] * q) / q;
     return o;
   }
 

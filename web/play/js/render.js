@@ -7,6 +7,7 @@ export const VIEW_W = 15, VIEW_H = 11, TILE = 32;
 const CX = 7, CY = 5;            // cuadro de la cámara dentro de la vista
 const MAX_ELEVATION = 24;
 const EFFECT_FRAME_MS = 100;
+const DEBUG = new URLSearchParams(location.search).has("debug");
 const PAT = [0, 0, 0];           // patrón del ítem que se está dibujando (se reusa en cada cuadro)
 
 export function color8(c) {
@@ -30,14 +31,18 @@ export class Renderer {
     this.things = game.things;
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    // El mapa se dibuja en unidades de 480x352 en un canvas `k` veces más grande (k = escala de la pantalla
+    // redondeada, 1 a 3): así al caminar se avanza de a 1/k píxel (suave en el celular, donde la imagen se agranda
+    // ~3 veces) y los sprites siguen nítidos. Con píxeles enteros iba a tirones de 3 px.
+    this.mapW = VIEW_W * TILE;
+    this.mapH = VIEW_H * TILE;
+    this.k = 1;
     this.map = document.createElement("canvas");
-    this.map.width = VIEW_W * TILE;
-    this.map.height = VIEW_H * TILE;
     this.mctx = this.map.getContext("2d");
-    this.mctx.imageSmoothingEnabled = false;      // sprites nítidos (y más rápido)
+    this.setMapResolution(1);
     this.light = document.createElement("canvas");
-    this.light.width = this.map.width;
-    this.light.height = this.map.height;
+    this.light.width = this.mapW;
+    this.light.height = this.mapH;
     this.lctx = this.light.getContext("2d");
     this.lightSpots = new Map();  // radio -> canvas con el degradé de la luz (se arma una vez)
     this.centerMsgs = [];     // {text, color, until}
@@ -54,10 +59,20 @@ export class Renderer {
     this.canvas.width = Math.max(1, Math.round(r.width * dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * dpr));
     this.dpr = dpr;
-    const s = Math.min(this.canvas.width / this.map.width, this.canvas.height / this.map.height);
+    const s = Math.min(this.canvas.width / this.mapW, this.canvas.height / this.mapH);
     this.scale = s;
-    this.offX = Math.round((this.canvas.width - this.map.width * s) / 2);
-    this.offY = Math.round((this.canvas.height - this.map.height * s) / 2);
+    this.offX = Math.round((this.canvas.width - this.mapW * s) / 2);
+    this.offY = Math.round((this.canvas.height - this.mapH * s) / 2);
+    this.setMapResolution(Math.max(1, Math.min(3, Math.round(s))));
+  }
+
+  setMapResolution(k) {
+    if (k === this.k && this.map.width === this.mapW * k) return;
+    this.k = k;
+    this.map.width = this.mapW * k;
+    this.map.height = this.mapH * k;
+    this.mctx.imageSmoothingEnabled = false;      // sprites nítidos (cambiar el tamaño del canvas lo resetea)
+    this.game.subpixel = k;                       // los desplazamientos al caminar se redondean a 1/k
   }
 
   // Píxel de pantalla (CSS) -> posición del mapa en el piso actual.
@@ -66,7 +81,7 @@ export class Renderer {
     const r = this.canvas.getBoundingClientRect();
     const px = ((clientX - r.left) * this.dpr - this.offX) / this.scale;
     const py = ((clientY - r.top) * this.dpr - this.offY) / this.scale;
-    if (px < 0 || py < 0 || px >= this.map.width || py >= this.map.height) return null;
+    if (px < 0 || py < 0 || px >= this.mapW || py >= this.mapH) return null;
     const [vx, vy] = this.viewOffset(performance.now());
     const tx = Math.floor((px - vx) / TILE), ty = Math.floor((py - vy) / TILE);
     return { x: g.cam.x + tx - CX, y: g.cam.y + ty - CY, z: g.cam.z };
@@ -119,8 +134,9 @@ export class Renderer {
   draw(now) {
     const g = this.game;
     const m = this.mctx;
+    m.setTransform(this.k, 0, 0, this.k, 0, 0);
     m.fillStyle = "#000";
-    m.fillRect(0, 0, this.map.width, this.map.height);
+    m.fillRect(0, 0, this.mapW, this.mapH);
     if (!g.online) return;
     const [vx, vy] = this.viewOffset(now);
     const cz = g.cam.z;
@@ -134,8 +150,26 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.drawImage(this.map, this.offX, this.offY, this.map.width * this.scale, this.map.height * this.scale);
+    ctx.drawImage(this.map, this.offX, this.offY, this.mapW * this.scale, this.mapH * this.scale);
     this.drawOverlay(now, vx, vy);
+    if (DEBUG) this.drawDebug(now);
+  }
+
+  // /play/?debug: cuadros por segundo, el cuadro más lento del último segundo y cómo vienen los pasos.
+  drawDebug(now) {
+    const d = this.dbg || (this.dbg = { last: now, frames: 0, worst: 0, fps: 0, worstShown: 0, since: now });
+    d.worst = Math.max(d.worst, now - d.last);
+    d.last = now;
+    d.frames++;
+    if (now - d.since >= 1000) {
+      d.fps = Math.round((d.frames * 1000) / (now - d.since));
+      d.worstShown = Math.round(d.worst);
+      d.frames = 0; d.worst = 0; d.since = now;
+    }
+    const g = this.game;
+    const txt = `${d.fps} fps · peor ${d.worstShown} ms · x${this.k} · antic. ${Math.round(g.stepLead)} ms · ` +
+      `último paso ${g.lastStepLate > 0 ? "+" : ""}${g.lastStepLate ?? "-"} ms`;
+    this.text(txt, this.offX + 6, this.offY + 18, "#00ff80", 14, "left");
   }
 
   tileScreen(x, y, z, vx, vy) {
@@ -154,8 +188,10 @@ export class Renderer {
   drawFloor(z, now, vx, vy, isCam) {
     const g = this.game, T = this.things, m = this.mctx;
     const off = g.cam.z - z;
-    const x0 = g.cam.x - CX - 1 + off, x1 = g.cam.x + CX + 2 + off;
-    const y0 = g.cam.y - CY - 1 + off, y1 = g.cam.y + CY + 2 + off;
+    // Una casilla de más a cada lado: al encadenar pasos la vista puede correrse algo más de 32 px (si no, quedaba
+    // una franja negra en el borde al caminar hacia la derecha o hacia abajo).
+    const x0 = g.cam.x - CX - 2 + off, x1 = g.cam.x + CX + 2 + off;
+    const y0 = g.cam.y - CY - 2 + off, y1 = g.cam.y + CY + 2 + off;
     const baseX = (CX - off - g.cam.x) * TILE + vx, baseY = (CY - off - g.cam.y) * TILE + vy;
     const pos = { x: 0, y: 0, z };
     // 1) pisos, bordes y manchas
@@ -294,7 +330,9 @@ export class Renderer {
         }
       }
     }
-    this.mctx.drawImage(this.light, 0, 0);
+    this.mctx.imageSmoothingEnabled = true;       // la luz es un degradé: escalada suave se ve mejor
+    this.mctx.drawImage(this.light, 0, 0, this.mapW, this.mapH);
+    this.mctx.imageSmoothingEnabled = false;
   }
 
   // Degradé de una luz de radio `rad`, armado una sola vez (antes se creaba un degradé por luz en cada cuadro).
@@ -347,7 +385,7 @@ export class Renderer {
     const fs = Math.round(Math.max(10, Math.min(15, 9 * s * 0.55 + 4)) * (this.dpr > 1 ? 1.25 : 1));
     ctx.save();
     ctx.beginPath();
-    ctx.rect(this.offX, this.offY, this.map.width * s, this.map.height * s);
+    ctx.rect(this.offX, this.offY, this.mapW * s, this.mapH * s);
     ctx.clip();
     // casilla bajo el mouse
     if (this.hover && this.hover.z === g.cam.z) {
@@ -430,7 +468,7 @@ export class Renderer {
     }
     // mensajes al centro y estado abajo
     this.centerMsgs = this.centerMsgs.filter((cm) => cm.until > now);
-    let cy = this.offY + this.map.height * s * 0.42;
+    let cy = this.offY + this.mapH * s * 0.42;
     for (const cm of this.centerMsgs.slice(-3)) {
       for (const ln of this.wrap(cm.text, 48)) {
         this.text(ln, this.canvas.width / 2, cy, cm.color, Math.round(fs * 1.1));
@@ -438,7 +476,7 @@ export class Renderer {
       }
     }
     if (this.status && this.status.until > now) {
-      this.text(this.status.text, this.canvas.width / 2, this.offY + this.map.height * s - fs * 0.8, "#ffffff", fs);
+      this.text(this.status.text, this.canvas.width / 2, this.offY + this.mapH * s - fs * 0.8, "#ffffff", fs);
     }
     ctx.restore();
   }
