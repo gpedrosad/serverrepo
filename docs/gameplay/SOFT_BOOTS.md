@@ -35,6 +35,18 @@ Documentación del comportamiento **actual** en YurOTS / Retro76.
 5. El `time` se persiste en el XML del player y se muestra al mirarlas (`item.cpp`: *"It is brand new"* / *"It has N minutes left"* + descripción de regen).
 6. Para recargar `2641` → `2640`: usar una **Azure Sunstone (`20124`)** sobre las botas gastadas (con *Use With*, incluso si están puestas, o click derecho teniéndolas en la mochila). `luaActionDoTransformItem` restaura automáticamente `newTime` (4 h) al transformar a `ITEM_SOFT_BOOTS`.
 
+## Brillo en el inventario
+
+El cliente muestra cuatro cuadros de destellos dorados sobre el ítem `3549`
+mientras está en el slot de pies. El efecto se sincroniza con el mismo ID que
+activa el ícono de condición. Al gastar las botas, quitarlas o cerrar sesión,
+se elimina el brillo y se cancela su animación. Recargar unas botas puestas
+vuelve a encenderlo cuando llega el nuevo ítem al cliente.
+
+El módulo `game_inventory` usa una capa visual sobre el slot. El widget del
+ítem sigue recibiendo los clics y arrastres. Mac y Windows usan la misma lógica
+y el mismo asset `data/images/game/slots/soft-boots-glow.png`.
+
 ---
 
 ## Constantes C++ (`server/YurOTS/ots/source/const76.h`)

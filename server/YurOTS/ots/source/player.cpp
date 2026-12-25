@@ -3219,6 +3219,7 @@ static bool isWandItem(int id)
 	case ITEM_WAND_OF_VORTEX:
 	case ITEM_WAND_OF_DRAGONBREATH:
 	case ITEM_CRIMSON_WAND:
+	case ITEM_EMBERHEART_STAFF:
 	case ITEM_TRAIN_WAND:
 		return true;
 	default:
@@ -4132,6 +4133,7 @@ int Player::getWandId() const
 		case ITEM_WAND_OF_VORTEX:
 		case ITEM_WAND_OF_DRAGONBREATH:
 		case ITEM_CRIMSON_WAND:
+		case ITEM_EMBERHEART_STAFF:
 		case ITEM_TRAIN_WAND:
 			return id;
 		}

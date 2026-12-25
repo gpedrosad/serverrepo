@@ -32,6 +32,7 @@ RAGE = ("angry ", "furious ", "enraged ")
 # server id -> (grupo, qué hace, de dónde sale además del loot, doc)
 NOTES = {
     20660: ("Otras", "Cortes cada 650 ms", "GM: `/i 20660 1`", "QUICKSILVER_KATANA.md"),
+    20661: ("Otras", "Lanza de dos manos, usa axe fighting", "", "DRAGON_LANCE_AND_EMBERHEART.md"),
     20250: ("Melee Relics", "1200 ms. Cada 3er golpe al mismo blanco suma 22–34 de energía (mitad en PvP); grieta violeta", "", "MELEE_RELICS.md"),
     20251: ("Melee Relics", "1333 ms. Devuelve 12% del daño a vida como maná (máx. 10 por golpe, 5 en PvP); espirales turquesa", "", "MELEE_RELICS.md"),
     20252: ("Melee Relics", "2 manos, 1600 ms. 25%: suma 12 + armadura/2 (máx. 42) de daño físico; anillo ámbar", "", "MELEE_RELICS.md"),
@@ -64,6 +65,7 @@ NOTES = {
 }
 # Armas sin bloque de arma en el OTB o que no son 20000+
 EXTRA = [
+    (20662, "emberheart staff", "wand", "56–68", "Wands", "Fuego a un blanco; 12 maná, rango 5, magos desde nivel 35", "", "DRAGON_LANCE_AND_EMBERHEART.md"),
     (20123, "crimson wand", "wand", "55–65", "Wands", "Sorcerer/Druid nivel 33+: 13 maná, rango 5, 667 ms; imbue de ML hasta +4", "Quest Isla del Hielo: guarida", "WANDS.md"),
     (20126, "train wand", "wand", "1", "Wands", "Solo contra trainers: 0 maná, entrena magic level", "Hoy no se consigue (solo `/i`)", "WANDS.md"),
     (2352, "crystal arrow", "distancia", "35", "Otras", "Se tira como una spear, 85% hit, no se gasta; Blue Gem: hasta +25% de velocidad", "", "CRYSTAL_ARROW.md"),

@@ -24,6 +24,6 @@ return {
 		[20111] = true, [20112] = true, [20115] = true, [20119] = true, [20120] = true, [20121] = true, [20122] = true,
 		[20130] = true, [20138] = true, [20139] = true, [20154] = true, [20156] = true, [20157] = true, [20158] = true,
 		[20159] = true, [20160] = true, [20163] = true, [20164] = true, [20193] = true, [20372] = true, [20373] = true,
-		[20374] = true,
+		[20374] = true, [20661] = true,
 	},
 }

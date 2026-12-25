@@ -826,6 +826,11 @@ std::string Item::getDescription(bool fullDescription) const
 		s << std::endl << "Knights, elite knights, paladins and royal paladins: +1 sword, club, axe and distance.";
 	else if(id == ITEM_CRIMSON_WAND && fullDescription)
 		s << std::endl << "Sorcerers, master sorcerers, druids and elder druids (level 33+): heavy magic missiles, 55-65 dmg, 13 mana, range 5. Imbue up to +4 ML.";
+	else if(id == ITEM_EMBERHEART_STAFF && fullDescription)
+		s << std::endl << "Sorcerers and druids (level " << EMBERHEART_STAFF_LEVEL
+		  << "+): " << EMBERHEART_STAFF_MIN_DAMAGE << "-" << EMBERHEART_STAFF_MAX_DAMAGE
+		  << " base fire damage, " << EMBERHEART_STAFF_MANA << " mana, range "
+		  << EMBERHEART_STAFF_RANGE << ". Imbue up to +4 ML.";
 	else if(id == ITEM_TRAIN_WAND && fullDescription)
 		s << std::endl << "Sorcerers, master sorcerers, druids and elder druids: trains magic level slowly on training dummies without spending mana.";
 	else if(id == ITEM_FURY_CAPE && fullDescription)

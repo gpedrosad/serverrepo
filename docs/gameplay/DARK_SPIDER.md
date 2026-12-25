@@ -36,3 +36,12 @@ python3.11 scripts/client-rme/add_custom_items.py \
   --otb server/YurOTS/ots/data/items/items-zagan-test.otb \
   --otb server/YurOTS/ots/data/items/items.otb --only 20663
 ```
+
+## Cambios locales pendientes
+
+En el [Nido de Seda Negra](../items-and-map/MAPEAR_HUNTS_CITY.md), el spawn
+`83,125,11` está preparado para reemplazar a la Giant Spider más profunda,
+con el mismo respawn de 235 s. La entrada del nido queda en `105,80,7`.
+El drop de [Emberheart Staff](DRAGON_LANCE_AND_EMBERHEART.md) al **0,8 %**
+queda preparado para cuando se publique el bastón. El Dragon Lord conserva
+su tabla anterior.

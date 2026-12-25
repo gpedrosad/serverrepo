@@ -7,7 +7,7 @@ SLOT_LEFT = 6
 WANDS = {
 	[2181] = true, [2182] = true, [2183] = true, [2185] = true, [2186] = true,
 	[2187] = true, [2188] = true, [2189] = true, [2190] = true, [2191] = true,
-	[20123] = true, -- Crimson Wand (Violet Gem ML). Train Wand 20126 excluded on purpose.
+	[20123] = true, [20662] = true, -- Crimson Wand and Emberheart Staff.
 }
 
 BOOTS = {

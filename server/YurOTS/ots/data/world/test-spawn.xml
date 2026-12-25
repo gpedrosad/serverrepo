@@ -6431,7 +6431,7 @@
 		<monster name="Giant Spider" x="-2" y="0" z="11" spawntime="210" />
 	</spawn>
 	<spawn centerx="82" centery="126" centerz="11" radius="3">
-		<monster name="Giant Spider" x="1" y="-1" z="11" spawntime="235" />
+		<monster name="Dark Spider" x="1" y="-1" z="11" spawntime="235" />
 		<monster name="Wyvern" x="2" y="0" z="11" spawntime="235" />
 	</spawn>
 	<spawn centerx="97" centery="127" centerz="11" radius="3">

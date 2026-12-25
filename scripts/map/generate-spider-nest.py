@@ -4,7 +4,7 @@
 Entrada junto al camino sur-oeste (104,80,7; salida sur 104,81,7 libre, cartel en 102,79,7):
   z7   agujero 469 en 104,80,7 + cartel 1429 en 102,79,7
   z8-z10 pozo corto de bajada (antesalas 3x3 en roca pura, sin tocar cuevas ni lava ajenas)
-  z11  Nido de Seda Negra (Lv 40-65): Tarantula / Poison Spider -> Giant Spider (sueltas y de a 2) -> Wyvern
+  z11  Nido de Seda Negra: Tarantula / Poison Spider -> Giant Spider -> Wyverns y Dark Spider al fondo
 
 Solo ocupa vacio o roca [101] (salvo los 2 tiles de boca en z7); preserva lo ajeno y es idempotente.
 Uso:
@@ -60,6 +60,9 @@ STAGES11 = (
 )
 
 PROPS_SPIDER = (1309, 1353, 4167, 4168)
+NEST_SIGN = ('\t<readable x="103" y="79" z="7" text="BLACK SILK NEST\\nLevel 40-65.\\n'
+             'Tarantulas near the entrance; Giant Spiders and Wyverns deeper inside. '
+             'Dark Spider at the far end (level 65+)."/>')
 
 
 def validate_walls(tmap: dict, floor: set):
@@ -187,6 +190,13 @@ def build(values, otb):
     avoid = C.grow({DOWN10}, 6)
     spawns = C.place_stages(STAGES11, C.slices_by(walk11 - avoid, distances.__getitem__, len(STAGES11)),
                             walk11, avoid, 11, random.Random("spider-nest-spawns-112"))
+    # Keep all spawn centers and replace the deepest Giant Spider by path distance.
+    dark_pos = max((p for _, _, group in spawns for name, p, _ in group if name == "Giant Spider"),
+                   key=distances.__getitem__)
+    for _, _, group in spawns:
+        for slot, (_, p, delay) in enumerate(group):
+            if p == dark_pos:
+                group[slot] = ("Dark Spider", p, delay)
     positions = [p for _, _, ms in spawns for _, p, _ in ms]
     assert len(positions) == len(set(positions)) and all(p in walk11 for p in positions)
     density = len(walk11) / len(positions)
@@ -197,6 +207,7 @@ def build(values, otb):
         density=round(density, 1),
         spawns=len(spawns),
         maxDistance=max(distances.values()),
+        darkSpider=[*dark_pos, 11],
         entry=[*MOUTH, 7],
         surface=[list(p) for p in surface],
     )
@@ -253,7 +264,7 @@ def main():
     signs = READABLES.read_text(encoding="latin-1")
     sign_text = block(
         signs, "SPIDER_NEST_SIGNS",
-        '\t<readable x="103" y="79" z="7" text="BLACK SILK NEST\\nLevel 40-65.\\nTarantulas at the entrance; Giant Spiders and Wyverns deeper inside."/>',
+        NEST_SIGN,
         "</readables>",
     )
     changed = sum(values.get(p) != ids for p, ids in cells.items())

@@ -5,7 +5,7 @@
 > defensa salen del OTB (`items-zagan-test.otb`); el loot, de los XML de monstruos (sin variantes rage, que
 > suelen tener la misma chance o más).
 
-36 armas propias (sin contar escudos ni las armas comunes de 7.6). GM: `/i ID 1` o `/i nombre`.
+38 armas propias (sin contar escudos ni las armas comunes de 7.6). GM: `/i ID 1` o `/i nombre`.
 Para crear una: [IMPORTAR_ITEM_DESDE_IMAGEN.md](../items-and-map/IMPORTAR_ITEM_DESDE_IMAGEN.md),
 [IMPORTAR_ITEM_DE_OTRA_VERSION.md](../items-and-map/IMPORTAR_ITEM_DE_OTRA_VERSION.md); gameplay en C++: `AGENTS.md` §8.
 
@@ -54,6 +54,7 @@ Para crear una: [IMPORTAR_ITEM_DESDE_IMAGEN.md](../items-and-map/IMPORTAR_ITEM_D
 |---|---:|---|---|---|---|---|
 | **crimson wand** | `20123` | wand | 55–65 | Sorcerer/Druid nivel 33+: 13 maná, rango 5, 667 ms; imbue de ML hasta +4 | Quest Isla del Hielo: guarida | [WANDS](WANDS.md) |
 | **train wand** | `20126` | wand | 1 | Solo contra trainers: 0 maná, entrena magic level | Hoy no se consigue (solo `/i`) | [WANDS](WANDS.md) |
+| **emberheart staff** | `20662` | wand | 56–68 | Fuego a un blanco; 12 maná, rango 5, magos desde nivel 35 | Dark Spider 0.8% | [DRAGON_LANCE_AND_EMBERHEART](DRAGON_LANCE_AND_EMBERHEART.md) |
 
 ## Armas de 8.x
 
@@ -78,6 +79,7 @@ Para crear una: [IMPORTAR_ITEM_DESDE_IMAGEN.md](../items-and-map/IMPORTAR_ITEM_D
 | **aurora axe** | `20373` | hacha | 34 / 22 | — | Crystal Spider 0.25%, Frost Dragon 0.45%, Ice Monk 0.3% | — |
 | **frostbound bow** | `20374` | distancia | 1 | — | Crystal Spider 0.25%, Elvenbane Ranger 0.8%, Frost Dragon 0.4% | — |
 | **quicksilver katana** | `20660` | espada | 32 / 16 | Cortes cada 650 ms | GM: `/i 20660 1` | [QUICKSILVER_KATANA](QUICKSILVER_KATANA.md) |
+| **dark dragon lance** | `20661` | hacha | 49 / 23 | Lanza de dos manos, usa axe fighting | Black Dragon 0.4% | [DRAGON_LANCE_AND_EMBERHEART](DRAGON_LANCE_AND_EMBERHEART.md) |
 
 ## Sin fuente
 

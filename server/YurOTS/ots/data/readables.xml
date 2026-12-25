@@ -142,7 +142,7 @@
 	<readable x="169" y="53" z="8" text="DEEP SEWERS\nLevel 8-20: Rats and Slimes below.\nBeyond: Mutated Sewers (level 25-45)."/>
 	<!-- END MUTATED_SEWERS_SIGNS -->
 	<!-- BEGIN SPIDER_NEST_SIGNS (scripts/map/generate-spider-nest.py) -->
-	<readable x="103" y="79" z="7" text="BLACK SILK NEST\nLevel 40-65.\nTarantulas at the entrance; Giant Spiders and Wyverns deeper inside."/>
+	<readable x="103" y="79" z="7" text="BLACK SILK NEST\nLevel 40-65.\nTarantulas near the entrance; Giant Spiders and Wyverns deeper inside. Dark Spider at the far end (level 65+)."/>
 	<!-- END SPIDER_NEST_SIGNS -->
 	<!-- BEGIN BEHOLDER_CRYPT_SIGNS (scripts/map/generate-beholder-crypt.py) -->
 	<readable x="77" y="34" z="7" text="CRYPT OF EYES\nLevel 30-65.\nGazers and Beholders at the entrance; Vampires, Vampire Brides and Banshees deeper inside."/>

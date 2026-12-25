@@ -253,6 +253,9 @@ python3 scripts/ot-probe.py 192.168.1.17 7171
 
 ## 6. Items custom Zagan con gameplay de wand
 
+La [Emberheart Staff](DRAGON_LANCE_AND_EMBERHEART.md) (`20662`) también usa este
+sistema. Hace 56–68 de daño base de fuego a un blanco y acepta Violet Gem.
+
 | Server ID | Nombre | Qué hace | Doc |
 |-----------|--------|----------|-----|
 | `20123` | Crimson Wand | Wand 55-65 dmg, 13 mana, range 5, delay 667ms, animación HMM, scaling por ML (este fix) | este doc + `docs/items-and-map/ZAGAN_TEST_ITEMS.md` |

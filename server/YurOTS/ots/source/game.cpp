@@ -8026,6 +8026,23 @@ void Game::useWand(Creature *creature, Creature *attackedCreature, int wandid)
 		runeAreaSpell.maxDamage = 65;
 		mana = 13;
 	}
+	else if (wandid == ITEM_EMBERHEART_STAFF && mage &&
+		(gm || (player->mana >= EMBERHEART_STAFF_MANA && player->getLevel() >= EMBERHEART_STAFF_LEVEL)))
+	{
+		dist = EMBERHEART_STAFF_RANGE;
+		if (abs(player->pos.x - attackedCreature->pos.x) > dist ||
+			abs(player->pos.y - attackedCreature->pos.y) > dist)
+			return;
+
+		runeAreaSpell.attackType = ATTACK_FIRE;
+		runeAreaSpell.animationEffect = NM_ANI_FIRE;
+		runeAreaSpell.hitEffect = NM_ME_FIRE_AREA;
+		runeAreaSpell.areaEffect = NM_ME_FIRE_AREA;
+		runeAreaSpell.animationColor = 0xC7;
+		runeAreaSpell.minDamage = EMBERHEART_STAFF_MIN_DAMAGE;
+		runeAreaSpell.maxDamage = EMBERHEART_STAFF_MAX_DAMAGE;
+		mana = EMBERHEART_STAFF_MANA;
+	}
 	else if (wandid == ITEM_TRAIN_WAND && mage)
 	{
 		Monster* targetMonster = dynamic_cast<Monster*>(attackedCreature);
