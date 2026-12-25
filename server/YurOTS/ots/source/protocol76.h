@@ -70,15 +70,6 @@ private:
 	
 	void parseMoveByMouse(NetworkMessage &msg);
 	
-	void parseMoveNorth(NetworkMessage &msg);
-	void parseMoveEast(NetworkMessage &msg);
-	void parseMoveSouth(NetworkMessage &msg);
-	void parseMoveWest(NetworkMessage &msg);
-	void parseMoveNorthEast(NetworkMessage &msg);
-	void parseMoveSouthEast(NetworkMessage &msg);
-	void parseMoveSouthWest(NetworkMessage &msg);
-	void parseMoveNorthWest(NetworkMessage &msg);
-	
 	void parseTurnNorth(NetworkMessage &msg);
 	void parseTurnEast(NetworkMessage &msg);
 	void parseTurnSouth(NetworkMessage &msg);

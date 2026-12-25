@@ -251,12 +251,14 @@ public:
 	bool creatureCastSpell(Creature *creature, const Position& centerpos, const MagicEffectClass& me);
 	SpellCastResult creatureSaySpell(Creature *creature, const std::string &text);
 
-	void playerAutoWalk(Player* player, std::list<Direction>& path);
+	void playerStep(Player* player, Direction dir);
+	void playerAutoWalk(Player* player, const std::list<Direction>& path, bool following = false);
+	bool stopPlayerAutoWalk(Player* player);
 	// Follow (0xA2) y modo perseguir: docs/gameplay/FOLLOW.md
 	void playerFollowCreature(Player* player, unsigned long creatureid);
 	void stopPlayerFollow(Player* player, bool notifyClient);
 	void ensurePlayerFollowEvent(Player* player);
-	void checkPlayerFollow(unsigned long id);
+	void checkPlayerFollow(unsigned long id, unsigned long request);
 	// camino a la casilla libre más cercana pegada a `target` (vacío si ya está al lado o no hay camino)
 	bool pathNextTo(Player* player, const Position& target, std::list<Direction>& dirs);
 	void cancelPendingUse(Player* player);
@@ -274,7 +276,7 @@ public:
 	void autoCloseTrade(const Item* item, bool itemMoved = false);
   void autoCloseAttack(Player* player, Creature* target);
 
-	void playerSetAttackedCreature(Player* player, unsigned long creatureid);
+	void playerSetAttackedCreature(Player* player, unsigned long creatureid, bool notifyClient = true);
 
   void changeOutfitAfter(unsigned long id, int looktype, long time);
   void changeSpeed(unsigned long id, unsigned short speed);
@@ -462,7 +464,8 @@ protected:
 		void*    data;
 	};
 
-	void checkPlayerWalk(unsigned long id);
+	void schedulePlayerWalk(Player* player);
+	void checkPlayerWalk(unsigned long id, unsigned long request);
 	void checkCreature(unsigned long id);
 	void checkCreatureAttacking(unsigned long id);
 	void checkDecay(int t);

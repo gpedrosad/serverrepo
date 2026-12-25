@@ -8,7 +8,7 @@ const SPEAK_WITH_POS = new Set([0x01, 0x02, 0x03, 0x10, 0x11]);
 const SPEAK_WITH_CHANNEL = new Set([0x05, 0x0a, 0x0e]);
 export const CREATURE_MARK = 0x63;
 // Caminar parejo: el próximo paso se manda `stepLead` ms antes de que termine el que se ve. Si llega antes de
-// tiempo, el server lo espera (Protocol::sleepTillMove), así que no se pierde, y la confirmación cae justo cuando
+// tiempo, el server lo programa para el fin del paso actual, y la confirmación cae justo cuando
 // termina el paso anterior: sin frenada en cada casilla. `stepLead` se ajusta solo con cada paso (measureStep).
 const STEP_LEAD_START = 160, STEP_LEAD_MIN = 60, STEP_LEAD_MAX = 400;
 // El paso se dibuja un poco más largo que lo que dura en el server (hasta 80 ms): si la confirmación del siguiente
@@ -18,6 +18,7 @@ const WALK_SLACK = 0.15, WALK_SLACK_MAX = 80;
 
 export const key = (x, y, z) => x + y * 65536 + z * 4294967296;
 export const samePos = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
+const STEP_OFFSETS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
 
 export class Game {
   constructor(things, ev) {
@@ -252,9 +253,14 @@ export class Game {
       case 0x1e: this.send(new Writer().u8(0x1e)); return true;
       case 0x64: {
         const p = r.pos();
+        this.pendingStep = null;
+        this.autoWalk = null;
         this.cam = p;
         this.tiles.clear();
-        for (const c of this.creatures.values()) c.pos = null;
+        for (const c of this.creatures.values()) {
+          c.pos = null;
+          c.walk = null;
+        }
         this.readMap(r, p.x - 8, p.y - 6, p.z, 18, 14);
         ev.onMapChanged();
         return true;
@@ -473,7 +479,12 @@ export class Game {
     if (dy < 0) c.dir = DIR.N; else if (dy > 0) c.dir = DIR.S;
     if (dx > 0) c.dir = DIR.E; else if (dx < 0) c.dir = DIR.W;
     const now = performance.now();
-    if (c.id === this.playerId) this.measureStep(c, now);
+    const ownStep = c.id === this.playerId && this.pendingStep;
+    const offset = ownStep && STEP_OFFSETS[ownStep.dir];
+    if (offset && from.z === to.z && dx === offset[0] && dy === offset[1]) {
+      this.measureStep(c, now);
+      this.pendingStep = null;
+    }
     if (from.z === to.z && Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
       const t = this.tileAt(to);
       const ground = t && t[0] && !t[0].isCreature ? this.things.item(t[0].id) : null;
@@ -487,7 +498,6 @@ export class Game {
       c.walk = null;
     }
     if (c.id === this.playerId) {
-      this.pendingStep = null;
       this.ev.onPlayerMoved();
     }
   }
@@ -532,9 +542,10 @@ export class Game {
 
   walk(dir) {     // 0 N, 1 E, 2 S, 3 W, 4 NE, 5 SE, 6 SW, 7 NW
     const ops = [0x65, 0x66, 0x67, 0x68, 0x6a, 0x6b, 0x6c, 0x6d];
+    if (!this.send(new Writer().u8(ops[dir]))) return;
     this.autoWalk = null;
     this.pendingStep = { dir, at: performance.now(), lead: this.stepLead };
-    this.send(new Writer().u8(ops[dir]));
+    this.clearFollow();
   }
 
   // ¿Se puede mandar el próximo paso? (uno solo en espera, y a una ida y vuelta del final del paso actual)
@@ -552,11 +563,26 @@ export class Game {
     const code = { 0: 3, 1: 1, 2: 7, 3: 5, 4: 2, 5: 8, 6: 6, 7: 4 };
     const w = new Writer().u8(0x64).u8(Math.min(dirs.length, 255));
     for (const d of dirs.slice(0, 255)) w.u8(code[d]);
-    this.send(w);
-    this.autoWalk = { until: performance.now() + 500 };
+    if (this.send(w)) {
+      this.autoWalk = { until: performance.now() + 500 };
+      this.clearFollow();
+    }
   }
 
-  stop() { this.send(new Writer().u8(0xbe)); this.attackId = 0; this.followId = 0; this.ev.onBattle(); }
+  clearFollow() {
+    if (!this.followId) return;
+    this.followId = 0;
+    this.ev.onBattle();
+  }
+
+  stop() {
+    this.send(new Writer().u8(0xbe));
+    this.pendingStep = null;
+    this.autoWalk = null;
+    this.attackId = 0;
+    this.followId = 0;
+    this.ev.onBattle();
+  }
   logout() { this.send(new Writer().u8(0x14)); }
 
   attack(id) {

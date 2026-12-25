@@ -2035,20 +2035,18 @@ unsigned long Game::addEvent(SchedulerTask* event) {
 		std::cout << "addEvent - " << event->getEventId() << std::endl;
 #endif
 
-	eventIdMap[event->getEventId()] = event;
+	const unsigned long eventId = event->getEventId();
+	eventIdMap[eventId] = event;
 
-	bool isEmpty = eventList.empty();
+	do_signal = eventList.empty() || event->getCycle() < eventList.top()->getCycle();
 	eventList.push(event);
-
-	if(isEmpty || *event < *eventList.top())
-		do_signal = true;
 
   OTSYS_THREAD_UNLOCK(eventLock, "addEvent()")
 
 	if (do_signal)
 		OTSYS_THREAD_SIGNAL_SEND(eventSignal);
 
-	return event->getEventId();
+	return eventId;
 }
 
 bool Game::stopEvent(unsigned long eventid) {
@@ -4151,6 +4149,11 @@ void Game::teleport(Thing *thing, const Position& newPos) {
 			if(!fromTile->removeThing(thing))
 				return;
 
+			if(Player* player = dynamic_cast<Player*>(creature)) {
+				stopPlayerAutoWalk(player);
+				player->pendingUseActive = false;
+			}
+
 			toTile->addThing(thing);
 			Position oldPos = thing->pos;
 
@@ -4985,21 +4988,45 @@ std::list<Position> Game::getPathTo(Creature *creature, Position start, Position
 	return map->getPathTo(creature, start, to, creaturesBlock);
 }
 
-void Game::checkPlayerWalk(unsigned long id)
+static Creature* playerFollowTarget(Game* game, const Player* player)
+{
+	unsigned long targetId = player->followCreatureId;
+	if(targetId == 0 && player->isChasing())
+		targetId = player->attackedCreature;
+	Creature* target = targetId ? game->getCreatureByID(targetId) : NULL;
+	if(!target || target->isRemoved || target->pos.z != player->pos.z ||
+		std::abs(target->pos.x - player->pos.x) > 8 || std::abs(target->pos.y - player->pos.y) > 6)
+		return NULL;
+	return target;
+}
+
+static bool isNextToPlayer(const Player* player, const Position& pos)
+{
+	return std::abs(pos.x - player->pos.x) <= 1 && std::abs(pos.y - player->pos.y) <= 1 &&
+		pos.z == player->pos.z;
+}
+
+void Game::checkPlayerWalk(unsigned long id, unsigned long request)
 {
 	{
 		OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::checkPlayerWalk");
 
 		Player *player = getPlayerByID(id);
 
-		if(!player)
+		if(!player || player->isRemoved || request != player->walkRequest)
 			return;
 
-		// Un camino vacio (paquete 0x64 sin pasos validos) hacia pop_front() sobre una lista vacia:
-		// liberaba memoria que no era del heap (encontrado con AddressSanitizer).
-		if(player->pathlist.empty()){
-			player->eventAutoWalk = 0;
+		player->eventAutoWalk = 0;
+		if(player->pathlist.empty()) {
+			player->followWalking = false;
 			return;
+		}
+		if(player->followWalking) {
+			Creature* target = playerFollowTarget(this, player);
+			if(!target || isNextToPlayer(player, target->pos)) {
+				stopPlayerAutoWalk(player);
+				return;
+			}
 		}
 
 		Position pos = player->pos;
@@ -5037,30 +5064,25 @@ void Game::checkPlayerWalk(unsigned long id)
 				break;
 		}
 
-/*
-#ifdef __DEBUG__
-		std::cout << "move to: " << dir << std::endl;
-#endif
-*/
-
 		player->lastmove = OTSYS_TIME();
 		this->thingMove(player, player, pos.x, pos.y, pos.z, 1);
 
-		if(!player->pathlist.empty()) {
-			int ticks = (int)player->getSleepTicks();
-/*
-#ifdef __DEBUG__
-			std::cout << "checkPlayerWalk - " << ticks << std::endl;
-#endif
-*/
-			player->eventAutoWalk = addEvent(makeTask(ticks, std::bind2nd(std::mem_fun(&Game::checkPlayerWalk), id)));
-		}
-		else {
-			player->eventAutoWalk = 0;
-			if(player->pendingUseActive) {                // llegó: hace el "usar" que pidió de lejos
+		// Si el paso se bloqueó o cambió de piso, la ruta restante parte de otra casilla.
+		if(request == player->walkRequest) {
+			if(!(player->pos == pos)) {
+				player->pathlist.clear();
 				player->pendingUseActive = false;
-				actions.UseItem(player, player->pendingUsePos, player->pendingUseStack, player->pendingUseItem,
-					player->pendingUseIndex);
+			}
+
+			if(!player->pathlist.empty())
+				schedulePlayerWalk(player);
+			else {
+				player->followWalking = false;
+				if(player->pendingUseActive) {
+					player->pendingUseActive = false;
+					actions.UseItem(player, player->pendingUsePos, player->pendingUseStack, player->pendingUseItem,
+						player->pendingUseIndex);
+				}
 			}
 		}
 	}
@@ -5758,40 +5780,66 @@ SpellCastResult Game::creatureSaySpell(Creature *creature, const std::string &te
 	return SPELL_NOT_RECOGNIZED;
 }
 
-void Game::playerAutoWalk(Player* player, std::list<Direction>& path)
+void Game::schedulePlayerWalk(Player* player)
 {
-	OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::playerAutoWalk()");
+	const unsigned long id = player->getID();
+	const unsigned long request = ++player->walkRequest;
+	const long long ticks = std::max(0LL, player->getSleepTicks());
+	player->eventAutoWalk = addEvent(makeTask(ticks, [id, request](Game* game) {
+		game->checkPlayerWalk(id, request);
+	}));
+}
 
-	stopEvent(player->eventAutoWalk);
-
+void Game::playerStep(Player* player, Direction dir)
+{
+	OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::playerStep()");
 	if(player->isRemoved)
 		return;
+	if(player->followCreatureId != 0)
+		stopPlayerFollow(player, false);
+	player->pendingUseActive = false;
+	// Un solo paso pendiente: si se cambia de dirección, se toma la última.
+	player->pathlist.assign(1, dir);
+	player->followWalking = false;
+	if(player->eventAutoWalk == 0)
+		schedulePlayerWalk(player);
+}
 
-	player->pathlist = path;
-	if(path.empty()){
-		player->eventAutoWalk = 0;
+void Game::playerAutoWalk(Player* player, const std::list<Direction>& path, bool following)
+{
+	OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::playerAutoWalk()");
+	if(player->isRemoved)
+		return;
+	if(path.empty()) {
+		stopPlayerAutoWalk(player);
 		return;
 	}
 
-	int ticks = (int)player->getSleepTicks();
-/*
-#ifdef __DEBUG__
-	std::cout << "playerAutoWalk - " << ticks << std::endl;
-#endif
-*/
+	player->pathlist = path;
+	player->followWalking = following;
+	if(player->eventAutoWalk == 0)
+		schedulePlayerWalk(player);
+}
 
-	player->eventAutoWalk = addEvent(makeTask(ticks, std::bind2nd(std::mem_fun(&Game::checkPlayerWalk), player->getID())));
-
-	// then we schedule the movement...
-  // the interval seems to depend on the speed of the char?
-
+bool Game::stopPlayerAutoWalk(Player* player)
+{
+	OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::stopPlayerAutoWalk()");
+	const bool walking = player->eventAutoWalk != 0;
+	if(walking) {
+		stopEvent(player->eventAutoWalk);
+		player->eventAutoWalk = 0;
+	}
+	++player->walkRequest;
+	player->pathlist.clear();
+	player->followWalking = false;
+	return walking;
 }
 
 // ---------------------------------------------------------------------------------------------- follow
 // "Follow" del cliente (0xA2) y modo perseguir del ataque (byte de chase de 0xA0). El server camina al jugador
 // hasta la casilla libre más cercana pegada al blanco y lo vuelve a calcular cada FOLLOW_TICK si el blanco se
 // movió. Seguir y atacar se excluyen, como en Tibia. Doc: docs/gameplay/FOLLOW.md
-static const int FOLLOW_TICK = 300;
+static const int FOLLOW_TICK = 200;
 
 void Game::stopPlayerFollow(Player* player, bool notifyClient)
 {
@@ -5799,10 +5847,13 @@ void Game::stopPlayerFollow(Player* player, bool notifyClient)
 	bool wasFollowing = player->followCreatureId != 0;
 	player->followCreatureId = 0;
 	player->followNoWayShown = false;
+	if(player->followWalking)
+		stopPlayerAutoWalk(player);
 	if(player->eventFollow) {
 		stopEvent(player->eventFollow);
 		player->eventFollow = 0;
 	}
+	++player->followRequest;
 	if(wasFollowing && notifyClient)
 		player->sendCancelAttacking();                 // 0xA3: el cliente saca el cuadrado del blanco
 }
@@ -5810,8 +5861,13 @@ void Game::stopPlayerFollow(Player* player, bool notifyClient)
 void Game::ensurePlayerFollowEvent(Player* player)
 {
 	OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::ensurePlayerFollowEvent()");
-	if(player->eventFollow == 0)
-		player->eventFollow = addEvent(makeTask(50, std::bind2nd(std::mem_fun(&Game::checkPlayerFollow), player->getID())));
+	if(player->eventFollow == 0) {
+		const unsigned long id = player->getID();
+		const unsigned long request = ++player->followRequest;
+		player->eventFollow = addEvent(makeTask(50, [id, request](Game* game) {
+			game->checkPlayerFollow(id, request);
+		}));
+	}
 }
 
 void Game::playerFollowCreature(Player* player, unsigned long creatureid)
@@ -5825,7 +5881,8 @@ void Game::playerFollowCreature(Player* player, unsigned long creatureid)
 		return;
 	}
 	if(player->attackedCreature != 0)
-		playerSetAttackedCreature(player, 0);          // seguir cancela el ataque
+		playerSetAttackedCreature(player, 0, false);
+	stopPlayerAutoWalk(player);
 	player->pendingUseActive = false;
 	player->followCreatureId = creatureid;
 	player->followLastTarget = Position(0xFFFF, 0xFFFF, 0xFF);
@@ -5872,58 +5929,46 @@ void Game::cancelPendingUse(Player* player)
 	player->pendingUseActive = false;
 }
 
-void Game::checkPlayerFollow(unsigned long id)
+void Game::checkPlayerFollow(unsigned long id, unsigned long request)
 {
 	{
 		OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::checkPlayerFollow()");
 		Player* player = getPlayerByID(id);
-		if(!player)
+		if(!player || player->isRemoved || request != player->followRequest)
 			return;
 		player->eventFollow = 0;
-		if(player->isRemoved)
-			return;
 
-		// a quién: el follow explícito o, con modo perseguir, al que se está atacando
-		unsigned long targetId = player->followCreatureId;
-		bool chasing = false;
-		if(targetId == 0 && player->isChasing() && player->attackedCreature != 0) {
-			targetId = player->attackedCreature;
-			chasing = true;
-		}
-		if(targetId == 0)
-			return;
-
-		Creature* target = getCreatureByID(targetId);
-		int dx = target ? target->pos.x - player->pos.x : 0;
-		int dy = target ? target->pos.y - player->pos.y : 0;
-		if(!target || target->isRemoved || target->pos.z != player->pos.z || std::abs(dx) > 8 || std::abs(dy) > 6) {
-			if(!chasing)
-				stopPlayerFollow(player, true);            // se fue de la pantalla, de piso o desapareció
-			return;
-		}
-
-		if(std::abs(dx) <= 1 && std::abs(dy) <= 1) {
-			player->pathlist.clear();                    // ya está al lado: quieto
-		}
-		else if(!(target->pos == player->followLastTarget) || player->eventAutoWalk == 0) {
-			std::list<Direction> dirs;
-			bool found = pathNextTo(player, target->pos, dirs);
-			player->followLastTarget = target->pos;
-			if(!found) {
-				if(!player->followNoWayShown) {
-					player->sendCancel("There is no way.");
-					player->followNoWayShown = true;
+		Creature* target = playerFollowTarget(this, player);
+		if(!target)
+			stopPlayerFollow(player, true);
+		else {
+			// Una ruta de clic o usar de lejos y los pasos manuales tienen prioridad.
+			const bool manualWalk = !player->followWalking && (player->eventAutoWalk != 0 || player->getSleepTicks() > 0);
+			if(!manualWalk) {
+				if(isNextToPlayer(player, target->pos)) {
+					if(player->followWalking)
+						stopPlayerAutoWalk(player);
+					player->followNoWayShown = false;
+				}
+				else if(!(target->pos == player->followLastTarget) || !player->followWalking) {
+					std::list<Direction> dirs;
+					const bool found = pathNextTo(player, target->pos, dirs);
+					player->followLastTarget = target->pos;
+					if(found)
+						playerAutoWalk(player, dirs, true);
+					else {
+						if(player->followWalking)
+							stopPlayerAutoWalk(player);
+						if(!player->followNoWayShown)
+							player->sendCancel("There is no way.");
+					}
+					player->followNoWayShown = !found;
 				}
 			}
-			else {
-				player->followNoWayShown = false;
-				if(player->eventAutoWalk != 0)
-					player->pathlist = dirs;                 // ya camina: solo cambia el rumbo
-				else
-					playerAutoWalk(player, dirs);
-			}
+			player->eventFollow = addEvent(makeTask(FOLLOW_TICK, [id, request](Game* game) {
+				game->checkPlayerFollow(id, request);
+			}));
 		}
-		player->eventFollow = addEvent(makeTask(FOLLOW_TICK, std::bind2nd(std::mem_fun(&Game::checkPlayerFollow), id)));
 	}
 	flushSendBuffers();
 }
@@ -6358,26 +6403,16 @@ void Game::autoCloseAttack(Player* player, Creature* target)
   }
 }
 
-void Game::playerSetAttackedCreature(Player* player, unsigned long creatureid)
+void Game::playerSetAttackedCreature(Player* player, unsigned long creatureid, bool notifyClient)
 {
 	OTSYS_THREAD_LOCK_CLASS lockClass(gameLock, "Game::playerSetAttackedCreature()");
 
 	if(player->isRemoved)
 		return;
 
-	if(player->attackedCreature != creatureid)
+	if(player->attackedCreature != creatureid) {
 		player->riftCombo.reset();
-
-	// atacar cancela el follow (el cliente ya lo saca de su lado); con modo perseguir, el follow va al blanco
-	if(creatureid != 0) {
-		if(player->followCreatureId != 0)
-			stopPlayerFollow(player, false);
-		if(player->isChasing())
-			ensurePlayerFollowEvent(player);
-	}
-
-	if(player->attackedCreature != 0 && creatureid == 0) {
-		player->sendCancelAttacking();
+		stopPlayerFollow(player, false);
 	}
 
 	Creature* attackedCreature = NULL;
@@ -6412,13 +6447,17 @@ void Game::playerSetAttackedCreature(Player* player, unsigned long creatureid)
 		  else
 			  player->sendTextMessage(MSG_SMALLINFO, "You may not attack this player.");
     }
-		player->sendCancelAttacking();
+		if(notifyClient)
+			player->sendCancelAttacking();
 		player->setAttackedCreature(NULL);
+		stopPlayerFollow(player, false);
 		stopEvent(player->eventCheckAttacking);
 		player->eventCheckAttacking = 0;
 	}
 	else if(attackedCreature) {
 		player->setAttackedCreature(attackedCreature);
+		if(player->isChasing())
+			ensurePlayerFollowEvent(player);
 		stopEvent(player->eventCheckAttacking);
 		player->eventCheckAttacking = addEvent(makeTask(player->getInitialAttackDelayMs(attackedCreature), std::bind2nd(std::mem_fun(&Game::checkCreatureAttacking), player->getID())));
 	}

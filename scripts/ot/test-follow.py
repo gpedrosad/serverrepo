@@ -6,7 +6,8 @@
   2. el Mage se vuelve a mover y el Knight lo vuelve a alcanzar;
   3. con Esc (0xBE) el Knight deja de seguir: el Mage se mueve y el Knight se queda quieto;
   4. modo perseguir (0xA0): atacando un Spit Nettle en el claro de la Wave Arena, con perseguir el Knight se acerca
-     hasta el cuerpo a cuerpo (queda al lado o lo mata); con "quieto" no se mueve.
+     hasta el cuerpo a cuerpo (queda al lado o lo mata); con "quieto" no se mueve. Al volver a activar perseguir
+     durante el ataque y dar un paso manual, debe dar ese paso primero y volver a acercarse solo.
 
   python3 scripts/ot/test-follow.py --port 7275 --start 161 50 7
 
@@ -31,16 +32,23 @@ def pos(x, y, z):
     return struct.pack("<HHB", x, y, z)
 
 
-def track(buf: bytes, start):
-    """Sigue los paquetes 0x6D (criatura se mueve) desde `start`: devuelve la última posición del jugador."""
+def steps(buf: bytes, start):
+    """Sigue las posiciones de una criatura en los paquetes 0x6D desde `start`."""
     cur = start
     i = 0
     while True:
         m = re.compile(re.escape(b"\x6d" + pos(*cur)) + rb"(.)(.....)", re.S).search(buf, i)
         if not m:
-            return cur
+            return
         cur = struct.unpack("<HHB", m.group(2))
+        yield cur
         i = m.end()
+
+
+def track(buf: bytes, start):
+    for start in steps(buf, start):
+        pass
+    return start
 
 
 def adjacent(a, b):
@@ -149,6 +157,19 @@ def main() -> int:
         knight.read(3.0)
         k_pos = track(knight.buf[k0:], k_pos)
         fails += not check(k_pos == spot, f"con 'quieto' no se mueve ({k_pos})")
+
+        print("5. Paso manual durante el ataque")
+        k0 = knight.mark()
+        knight.sock.sendall(packet(b"\xA0\x01\x01\x01") + packet(b"\x6A"))  # perseguir y caminar NE
+        knight.read(5.0)
+        moves = list(steps(knight.buf[k0:], k_pos))
+        diagonal = (k_pos[0] + 1, k_pos[1] - 1, k_pos[2])
+        k_pos = moves[-1] if moves else k_pos
+        n_pos = track(knight.buf[k0:], track(knight.buf[:k0], nettle_at))
+        killed = any("Loot of a spit nettle" in t for _c, t in knight.messages(k0))
+        fails += not check(moves[:1] == [diagonal], f"el primer paso es la diagonal manual ({moves[:1]})")
+        fails += not check(len(moves) > 1 and (adjacent(k_pos, n_pos) or killed),
+                           f"después vuelve a perseguir ({k_pos}, nettle {n_pos}, muerto: {killed})")
 
     print("FALLAS:", fails)
     return 1 if fails else 0

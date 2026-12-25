@@ -225,7 +225,7 @@ del teléfono, instalar como app).
   paso). Ahora (`game.js`):
   - **Anticipación que se ajusta sola** (`stepLead`, 60–400 ms): `measureStep` compara cuándo llegó la confirmación
     con cuándo tenía que llegar (al terminar el paso que se ve) y corrige. Mandar antes no pierde nada: el OT
-    espera el paso (`Protocol::sleepTillMove`). No medir la ida y vuelta sola: cuando el server espera, esa medida
+    programa el paso al terminar la espera de movimiento. No medir la ida y vuelta sola: cuando el server espera, esa medida
     incluye la espera y la anticipación sube sin parar.
   - **Holgura visual**: el paso se dibuja hasta 80 ms (15 %) más largo que en el server, y el siguiente sale de
     donde quedó dibujado (`fx`, `fy`), así que una confirmación algo tarde no se nota y no hay saltos; la imagen va
@@ -236,6 +236,9 @@ del teléfono, instalar como app).
   Probado en el server de prueba con latencia agregada (+120–180 ms): 482 ms por casilla y 0 frenadas en 28
   pasos; antes, 560 ms y 4 frenadas en 7. Con personajes muy rápidos y una ida y vuelta mayor que un paso
   todavía frena un poco (haría falta más de un paso en vuelo).
+- **Paso pendiente al perseguir o subir una escalera**: una confirmación de movimiento automático en otra
+  dirección no cuenta como confirmación del paso manual. La descripción completa del mapa limpia el paso
+  pendiente y la animación anterior. Teclado y joystick conservan la última dirección si todavía hay un paso en vuelo.
 - **Un error al dibujar congelaba el juego**: el ciclo de `requestAnimationFrame` se cortaba con la excepción
   (pantalla quieta, no caminaba). Ahora `main.js` atrapa el error, lo anota en la consola y sigue.
 

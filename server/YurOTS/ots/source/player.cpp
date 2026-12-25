@@ -146,9 +146,12 @@ Creature()
 	lightItem = 0;
 
 	eventAutoWalk = 0;
+	walkRequest = 0;
+	followWalking = false;
 	lastAttackAt = 0;
 	followCreatureId = 0;
 	eventFollow = 0;
+	followRequest = 0;
 	followNoWayShown = false;
 	pendingUseActive = false;
 	pendingUseStack = pendingUseIndex = 0;

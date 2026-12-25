@@ -255,10 +255,13 @@ public:
 	bool substractMoneyItem(Item *item, unsigned long money);
 
 	unsigned long eventAutoWalk;
+	unsigned long walkRequest;
+	bool followWalking;
 	// Follow (paquete 0xA2) y modo perseguir del ataque: a quién se sigue, el evento que recalcula el
 	// camino y dónde estaba el blanco la última vez (se recalcula solo si se movió). docs/gameplay/FOLLOW.md
 	unsigned long followCreatureId;
 	unsigned long eventFollow;
+	unsigned long followRequest;
 	Position followLastTarget;
 	bool followNoWayShown;
 	// "Usar" de lejos (click derecho a una escalera, puerta, palanca...): el server camina hasta el lado y,

@@ -196,35 +196,35 @@ void Protocol76::parsePacket(NetworkMessage &msg)
 		break;
 
     case 0x65: // move north
-		parseMoveNorth(msg);
+		game->playerStep(player, NORTH);
 		break;
 
     case 0x66: // move east
-		parseMoveEast(msg);
+		game->playerStep(player, EAST);
 		break;
 
     case 0x67: // move south
-		parseMoveSouth(msg);
+		game->playerStep(player, SOUTH);
 		break;
 
     case 0x68: // move west
-		parseMoveWest(msg);
+		game->playerStep(player, WEST);
 		break;
 
     case 0x6A:
-		parseMoveNorthEast(msg);
+		game->playerStep(player, NORTHEAST);
 		break;
 
     case 0x6B:
-		parseMoveSouthEast(msg);
+		game->playerStep(player, SOUTHEAST);
 		break;
 
     case 0x6C:
-		parseMoveSouthWest(msg);
+		game->playerStep(player, SOUTHWEST);
 		break;
 
     case 0x6D:
-		parseMoveNorthWest(msg);
+		game->playerStep(player, NORTHWEST);
 		break;
 
 	case 0x6F: // turn north
@@ -371,11 +371,13 @@ void Protocol76::parsePacket(NetworkMessage &msg)
 		elemParseRemoveVip(msg);
 		break;
 
-    case 0x69: // client quit without logout <- wrong
-		if(game->stopEvent(player->eventAutoWalk)) {
+    case 0x69: { // cancel auto-walk
+		OTSYS_THREAD_LOCK_CLASS lockClass(game->gameLock, "Protocol76::cancelAutoWalk()");
+		game->cancelPendingUse(player);
+		if(game->stopPlayerAutoWalk(player))
 			sendCancelWalk();
-		}
 		break;
+	}
 
     case 0x1E: // keep alive / ping response
 		player->receivePing();
@@ -626,22 +628,25 @@ void Protocol76::sendOpenPriv(const std::string &receiver){
 
 void Protocol76::parseCancelMove(NetworkMessage &msg)
 {
+	OTSYS_THREAD_LOCK_CLASS lockClass(game->gameLock, "Protocol76::parseCancelMove()");
 	game->playerSetAttackedCreature(player, 0);
-	game->stopPlayerFollow(player, false);           // Esc / "Stop Follow" del cliente
 	game->cancelPendingUse(player);
-
-	game->stopEvent(player->eventAutoWalk);
+	game->stopPlayerAutoWalk(player);
 	player->sendCancelWalk();
 }
 
 void Protocol76::parseModes(NetworkMessage &msg)
 {
+	OTSYS_THREAD_LOCK_CLASS lockClass(game->gameLock, "Protocol76::parseModes()");
 	player->setFightMode(msg.GetByte());
-	// 0xA0 trae también el modo perseguir (0 quieto, 1 perseguir) y el seguro; antes se ignoraba
-	// (si el paquete viniera corto, GetByte devuelve 0: quieto)
+	// 0xA0 trae modo de pelea, modo de persecución y seguro.
 	player->setChaseMode(msg.GetByte() == 1);
-	if(player->isChasing() && player->attackedCreature != 0)
-		game->ensurePlayerFollowEvent(player);
+	if(player->followCreatureId == 0) {
+		if(!player->isChasing())
+			game->stopPlayerFollow(player, false);
+		else if(player->attackedCreature != 0)
+			game->ensurePlayerFollowEvent(player);
+	}
 }
 
 void Protocol76::parseDebug(NetworkMessage &msg)
@@ -661,9 +666,6 @@ void Protocol76::parseDebug(NetworkMessage &msg)
 
 void Protocol76::parseMoveByMouse(NetworkMessage &msg)
 {
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-	// first we get all directions...
 	std::list<Direction> path;
 	size_t numdirs = msg.GetByte();
 	for (size_t i = 0; i < numdirs; ++i) {
@@ -692,131 +694,11 @@ void Protocol76::parseMoveByMouse(NetworkMessage &msg)
 		path.push_back(dir);
 	}
 
+	OTSYS_THREAD_LOCK_CLASS lockClass(game->gameLock, "Protocol76::parseMoveByMouse()");
+	if(player->followCreatureId != 0)
+		game->stopPlayerFollow(player, false);
+	game->cancelPendingUse(player);
 	game->playerAutoWalk(player, path);
-}
-
-void Protocol76::parseMoveNorth(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		player->pos.x, player->pos.y-1, player->pos.z, 1);
-}
-
-void Protocol76::parseMoveEast(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		player->pos.x+1, player->pos.y, player->pos.z, 1);
-}
-
-void Protocol76::parseMoveSouth(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		player->pos.x, player->pos.y+1, player->pos.z, 1);
-}
-
-void Protocol76::parseMoveWest(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		player->pos.x-1, player->pos.y, player->pos.z, 1);
-}
-
-void Protocol76::parseMoveNorthEast(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		(player->pos.x+1), (player->pos.y-1), player->pos.z, 1);
-}
-
-void Protocol76::parseMoveSouthEast(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		(player->pos.x+1), (player->pos.y+1), player->pos.z, 1);
-}
-
-void Protocol76::parseMoveSouthWest(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		(player->pos.x-1), (player->pos.y+1), player->pos.z, 1);
-}
-
-void Protocol76::parseMoveNorthWest(NetworkMessage &msg)
-{
-	game->stopPlayerFollow(player, false);          // caminar a mano corta el follow
-	game->cancelPendingUse(player);                 // y el "usar" de lejos pendiente
-
-	if(game->stopEvent(player->eventAutoWalk)) {
-		player->sendCancelWalk();
-	}
-
-	this->sleepTillMove();
-	this->sleepTillMove();
-
-	game->thingMove(player, player,
-		(player->pos.x-1), (player->pos.y-1), player->pos.z, 1);
 }
 
 void Protocol76::parseTurnNorth(NetworkMessage &msg)

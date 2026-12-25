@@ -84,7 +84,7 @@ export class UI {
   onDisconnectMessage(msg) { this.app.onServerMessage(msg); }
   onInfoBox(msg) { this.modalInfo(t("textTitle"), msg); }
   onWaitingList(msg, secs) { this.app.onWaitingList(msg, secs); }
-  onMapChanged() {}
+  onMapChanged() { this.queuedStep = null; }
   onPlayerMoved() {}
   onContainers() { this.renderContainers(); }
   onInventory() { this.renderInventory(); }
@@ -535,12 +535,27 @@ export class UI {
     if (!dx && !dy) return;
     if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
       const map = { "0,-1": 0, "1,0": 1, "0,1": 2, "-1,0": 3, "1,-1": 4, "1,1": 5, "-1,1": 6, "-1,-1": 7 };
-      g.walk(map[`${dx},${dy}`]);
+      this.queueStep(map[`${dx},${dy}`]);
       return;
     }
     const path = g.findPath(pos);
-    if (path && path.length) g.autoWalkTo(path);
+    if (path && path.length) {
+      this.queuedStep = null;
+      g.autoWalkTo(path);
+    }
     else this.renderer.setStatus("There is no way.");
+  }
+
+  queueStep(dir) {
+    this.queuedStep = null;
+    if (this.game.canStep(performance.now())) this.game.walk(dir);
+    else this.queuedStep = dir;
+  }
+
+  stopMovement() {
+    this.held.clear();
+    this.queuedStep = null;
+    this.game.stop();
   }
 
   lookAt(pos) {
@@ -768,8 +783,7 @@ export class UI {
         if (!$("menu").classList.contains("hidden")) { this.closeMenu(); return; }
         if (this.useWith) { this.endUseWith(); return; }
         if (document.activeElement === inp) inp.blur();
-        this.queuedStep = null;
-        this.game.stop();
+        this.stopMovement();
         return;
       }
       if (modalOpen) return;
@@ -783,11 +797,9 @@ export class UI {
       if (dir !== undefined && !typing && !e.altKey) {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) { if (dir < 4 && !e.repeat) this.game.turn(dir); return; }
-        if (!this.held.has(e.code)) {
-          const now = performance.now();
-          this.held.set(e.code, { dir, since: now });
-          if (this.game.canStep(now)) this.game.walk(dir);
-          else this.queuedStep = dir;
+        if (!e.repeat && !this.held.has(e.code)) {
+          this.held.set(e.code, { dir, since: performance.now() });
+          this.queueStep(dir);
         }
         return;
       }
@@ -795,7 +807,10 @@ export class UI {
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement !== inp) inp.focus();
     });
     window.addEventListener("keyup", (e) => { this.held.delete(e.code); });
-    window.addEventListener("blur", () => this.held.clear());
+    window.addEventListener("blur", () => {
+      this.held.clear();
+      this.queuedStep = null;
+    });
   }
 
   // Joystick de 8 direcciones (celular): mientras se mantiene inclinado, camina.
@@ -817,7 +832,7 @@ export class UI {
       const was = this.held.get("joy");
       if (!was || was.dir !== dir) {
         this.held.set("joy", { dir, since: performance.now() });
-        if (this.game.canStep(performance.now())) this.game.walk(dir);
+        this.queueStep(dir);
       }
     };
     const end = () => {
@@ -838,7 +853,7 @@ export class UI {
     zone.addEventListener("lostpointercapture", end);
 
     $("act-attack").addEventListener("click", () => this.attackNext());
-    $("act-stop").addEventListener("click", () => { this.endUseWith(); this.game.stop(); });
+    $("act-stop").addEventListener("click", () => { this.endUseWith(); this.stopMovement(); });
     $("act-chat").addEventListener("click", () => {
       const open = document.body.classList.toggle("chat-open");
       if (open) setTimeout(() => $("chat-input").focus(), 30);
